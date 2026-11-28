@@ -1,0 +1,419 @@
+import crypto from 'node:crypto';
+import { routeVoiceTranscript } from './providers/providerRouter.js';
+
+export const SESSION_STATES = {
+  IDLE: 'idle',
+  CLARIFYING: 'clarifying',
+  AWAITING_CONFIRMATION: 'awaiting_confirmation',
+  COMMITTING: 'committing',
+  COMPLETED: 'completed',
+  CANCELLED: 'cancelled',
+};
+
+const SESSION_TTL_MS = 15 * 60 * 1000;
+
+const CATEGORY_LABELS_HI = {
+  fuel: 'डीजल/ईंधन',
+  toll: 'टोल',
+  food: 'खाना',
+  maintenance: 'मरम्मत/पंचर',
+  loading: 'लोडिंग',
+  parking: 'पार्किंग',
+  other: 'अन्य',
+};
+
+/**
+ * Formats integer paise to clean rupee string (e.g. 450000 -> "4500", 12550 -> "125.5").
+ */
+export function formatPaiseAsRupees(paise) {
+  const rupees = paise / 100;
+  return Number.isInteger(rupees) ? String(rupees) : rupees.toFixed(2).replace(/\.?0+$/, '');
+}
+
+/**
+ * Creates a fresh in-memory conversation session state object.
+ */
+export function createSessionState(sessionId = crypto.randomUUID()) {
+  const now = Date.now();
+  return {
+    id: sessionId,
+    state: SESSION_STATES.IDLE,
+    revision: 0,
+    commitId: crypto.randomUUID(),
+    pendingAction: null, // { expenses: [{ id, category, amountPaise, description }], totalPaise }
+    clarificationContext: null, // { field: 'amount'|'category', category?, amountPaise? }
+    lastRequestId: null,
+    lastResponse: null,
+    expiresAt: new Date(now + SESSION_TTL_MS).toISOString(),
+  };
+}
+
+/**
+ * Deterministic server-side conversation engine.
+ *
+ * @param {object} session - Current session state
+ * @param {{ transcript: string, language?: string, requestId: string, revision: number }} turnInput
+ * @param {{ actionExecutor?: { commitExpenses?: Function, executeQuery?: Function }, routerOptions?: object }} deps
+ */
+export async function processConversationTurn(session, turnInput, deps = {}) {
+  const { transcript, requestId, revision } = turnInput;
+  const { actionExecutor = null, routerOptions = {} } = deps;
+
+  // 1. Check expiry
+  if (session.expiresAt && new Date(session.expiresAt).getTime() < Date.now()) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: { code: 'SESSION_EXPIRED', message: 'Voice session expired. Please start a new session.' },
+    };
+  }
+
+  // 2. Idempotent replay check for duplicate requestId
+  if (requestId && session.lastRequestId === requestId && session.lastResponse) {
+    return {
+      ok: true,
+      statusCode: 200,
+      session,
+      result: { ...session.lastResponse, replayed: true },
+    };
+  }
+
+  // 3. Revision CAS check
+  if (typeof revision === 'number' && revision !== session.revision) {
+    return {
+      ok: false,
+      statusCode: 409,
+      error: {
+        code: 'STALE_REVISION',
+        message: `Stale revision ${revision}. Current revision is ${session.revision}.`,
+        currentState: session.state,
+        currentRevision: session.revision,
+      },
+    };
+  }
+
+  // 4. Route transcript through rules / Gemini
+  const context = {
+    state: session.state,
+    pendingItems: session.pendingAction?.expenses || [],
+    missingField: session.clarificationContext?.field,
+  };
+
+  const routed = await routeVoiceTranscript(transcript, context, routerOptions);
+  const { provider, normalizedTranscript, intentData, fallbackReason } = routed;
+
+  // 5. Execute deterministic state transition
+  const transition = await applyIntentTransition(session, intentData, {
+    actionExecutor,
+    provider,
+  });
+
+  // Update session TTL and request tracking
+  session.expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+  if (requestId) {
+    session.lastRequestId = requestId;
+  }
+
+  const responsePayload = {
+    success: true,
+    sessionId: session.id,
+    state: session.state,
+    intent: intentData.intent,
+    revision: session.revision,
+    provider,
+    ...(fallbackReason ? { fallbackReason } : {}),
+    normalizedTranscript,
+    structuredIntent: intentData,
+    pendingAction: session.pendingAction,
+    clarificationContext: session.clarificationContext,
+    responseText: transition.responseText,
+    requiresConfirmation: session.state === SESSION_STATES.AWAITING_CONFIRMATION,
+    ...(transition.savedBatchId ? { savedBatchId: transition.savedBatchId } : {}),
+    ...(transition.persistenceSkipped ? { persistenceSkipped: true } : {}),
+    ...(transition.error ? { validationError: transition.error } : {}),
+  };
+
+  session.lastResponse = responsePayload;
+
+  return {
+    ok: true,
+    statusCode: 200,
+    session,
+    result: responsePayload,
+  };
+}
+
+async function applyIntentTransition(session, intentData, { actionExecutor, provider }) {
+  const { intent, expenses, corrections, removeTargets, missingFields, ambiguities } = intentData;
+
+  // Handle explicit ambiguities first
+  if (ambiguities && ambiguities.length > 0 && intent !== 'CORRECT_EXPENSE') {
+    return {
+      responseText: ambiguities[0].message || 'कृपया स्पष्ट बोलें, मुझे पूरी बात समझ नहीं आई।',
+      error: ambiguities[0].message,
+    };
+  }
+
+  switch (intent) {
+    case 'ADD_EXPENSE': {
+      // Check if missing amount or category
+      if (missingFields && missingFields.length > 0 && expenses.length === 0) {
+        const mf = missingFields[0];
+        session.state = SESSION_STATES.CLARIFYING;
+        session.clarificationContext = {
+          field: mf.field,
+          category: mf.category,
+          amountPaise: mf.amountPaise,
+        };
+        session.revision += 1;
+        const prompt = mf.field === 'amount'
+          ? `${CATEGORY_LABELS_HI[mf.category] || mf.category} में कितने रुपये लगे?`
+          : `${formatPaiseAsRupees(mf.amountPaise)} रुपये किस खर्च के लिए थे? (जैसे डीजल, खाना, टोल, पंचर)`;
+        return { responseText: prompt };
+      }
+
+      if (!expenses || expenses.length === 0) {
+        return {
+          responseText: 'कोई मान्य खर्च नहीं मिला। कृपया श्रेणी और रकम दोनों बोलें।',
+          error: 'No valid expense items extracted.',
+        };
+      }
+
+      const existingItems = session.pendingAction?.expenses || [];
+      let nextIdx = existingItems.length + 1;
+      const newItems = expenses.map((e) => ({
+        id: `item-${nextIdx++}`,
+        category: e.category,
+        amountPaise: e.amountPaise,
+        description: e.description || '',
+      }));
+
+      const merged = [...existingItems, ...newItems];
+      const totalPaise = merged.reduce((sum, item) => sum + item.amountPaise, 0);
+
+      session.pendingAction = { expenses: merged, totalPaise };
+      session.clarificationContext = null;
+      session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+      session.revision += 1;
+
+      return { responseText: buildConfirmationText(merged, totalPaise) };
+    }
+
+    case 'PROVIDE_MISSING_INFO': {
+      if (session.state !== SESSION_STATES.CLARIFYING || !session.clarificationContext) {
+        return {
+          responseText: 'अभी कोई अधूरा खर्च नहीं है। नया खर्च बोलें।',
+        };
+      }
+
+      const ctx = session.clarificationContext;
+      const mf = missingFields?.[0];
+      const category = ctx.category || mf?.category;
+      const amountPaise = ctx.amountPaise || mf?.amountPaise;
+
+      if (!category || !amountPaise) {
+        return {
+          responseText: 'कृपया अधूरी जानकारी स्पष्ट रूप से बताएं।',
+          error: 'Clarification still incomplete.',
+        };
+      }
+
+      const existingItems = session.pendingAction?.expenses || [];
+      const newItem = {
+        id: `item-${existingItems.length + 1}`,
+        category,
+        amountPaise,
+        description: '',
+      };
+      const merged = [...existingItems, newItem];
+      const totalPaise = merged.reduce((sum, item) => sum + item.amountPaise, 0);
+
+      session.pendingAction = { expenses: merged, totalPaise };
+      session.clarificationContext = null;
+      session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+      session.revision += 1;
+
+      return { responseText: buildConfirmationText(merged, totalPaise) };
+    }
+
+    case 'CORRECT_EXPENSE': {
+      if (ambiguities && ambiguities.length > 0) {
+        return {
+          responseText: ambiguities[0].message,
+          error: ambiguities[0].message,
+        };
+      }
+
+      if (!session.pendingAction || session.pendingAction.expenses.length === 0) {
+        return {
+          responseText: 'सुधार करने के लिए अभी कोई लंबित खर्च नहीं है। पहले खर्च बोलें।',
+          error: 'No pending expense to correct.',
+        };
+      }
+
+      const items = [...session.pendingAction.expenses];
+      for (const corr of corrections) {
+        let targetIdx = -1;
+        if (corr.targetItemId) {
+          targetIdx = items.findIndex((i) => i.id === corr.targetItemId);
+        } else if (corr.targetCategory) {
+          const matches = items.filter((i) => i.category === corr.targetCategory);
+          if (matches.length > 1) {
+            return {
+              responseText: `एक से अधिक ${CATEGORY_LABELS_HI[corr.targetCategory] || corr.targetCategory} खर्च हैं। कृपया स्पष्ट करें कि किसे बदलना है।`,
+              error: 'Ambiguous correction target.',
+            };
+          }
+          if (matches.length === 1) {
+            targetIdx = items.findIndex((i) => i.id === matches[0].id);
+          }
+        }
+
+        if (targetIdx === -1) {
+          return {
+            responseText: 'वह खर्च लंबित सूची में नहीं मिला। कृपया फिर से बताएं।',
+            error: 'Correction target not found in pending expenses.',
+          };
+        }
+
+        items[targetIdx] = {
+          ...items[targetIdx],
+          ...(corr.newCategory ? { category: corr.newCategory } : {}),
+          ...(corr.newAmountPaise !== undefined ? { amountPaise: corr.newAmountPaise } : {}),
+          ...(corr.newDescription !== undefined ? { description: corr.newDescription } : {}),
+        };
+      }
+
+      const totalPaise = items.reduce((sum, item) => sum + item.amountPaise, 0);
+      session.pendingAction = { expenses: items, totalPaise };
+      session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+      session.revision += 1;
+
+      return { responseText: buildConfirmationText(items, totalPaise) };
+    }
+
+    case 'REMOVE_PENDING_EXPENSE': {
+      if (!session.pendingAction || session.pendingAction.expenses.length === 0) {
+        return { responseText: 'हटाने के लिए कोई लंबित खर्च नहीं है।' };
+      }
+
+      let items = [...session.pendingAction.expenses];
+      for (const target of removeTargets) {
+        if (target.targetItemId) {
+          items = items.filter((i) => i.id !== target.targetItemId);
+        } else if (target.targetCategory) {
+          const idx = items.findIndex((i) => i.category === target.targetCategory);
+          if (idx !== -1) items.splice(idx, 1);
+        }
+      }
+
+      session.revision += 1;
+      if (items.length === 0) {
+        session.pendingAction = null;
+        session.state = SESSION_STATES.IDLE;
+        return { responseText: 'सभी लंबित खर्च हटा दिए गए हैं।' };
+      }
+
+      const totalPaise = items.reduce((sum, item) => sum + item.amountPaise, 0);
+      session.pendingAction = { expenses: items, totalPaise };
+      session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+      return { responseText: buildConfirmationText(items, totalPaise) };
+    }
+
+    case 'CONFIRM': {
+      if (session.state !== SESSION_STATES.AWAITING_CONFIRMATION || !session.pendingAction) {
+        return {
+          responseText: 'सेव करने के लिए अभी कोई लंबित खर्च नहीं है। पहले खर्च बोलें।',
+          error: 'Nothing pending to confirm.',
+        };
+      }
+
+      // If no real persistence executor is wired (M1 diagnostic mode), NEVER report saved!
+      if (!actionExecutor || typeof actionExecutor.commitExpenses !== 'function') {
+        return {
+          responseText: 'कन्फर्मेशन प्राप्त हुआ। M1 डायग्नोस्टिक मोड में डेटाबेस सेव सक्रिय नहीं है (M2 में जुड़ेगा)।',
+          persistenceSkipped: true,
+        };
+      }
+
+      session.state = SESSION_STATES.COMMITTING;
+      try {
+        const commitResult = await actionExecutor.commitExpenses({
+          sessionId: session.id,
+          commitId: session.commitId,
+          expenses: session.pendingAction.expenses,
+          totalPaise: session.pendingAction.totalPaise,
+          provider,
+        });
+
+        if (!commitResult?.success) {
+          // Preserve draft on recoverable commit failure
+          session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+          return {
+            responseText: 'डेटाबेस में सेव नहीं हो सका। आपका खर्च सुरक्षित है, कृपया दोबारा "हां सेव कर दो" बोलें।',
+            error: commitResult?.error || 'Persistence failed.',
+          };
+        }
+
+        const savedTotal = session.pendingAction.totalPaise;
+        session.state = SESSION_STATES.COMPLETED;
+        session.pendingAction = null;
+        session.revision += 1;
+        return {
+          responseText: `${formatPaiseAsRupees(savedTotal)} रुपये के खर्च सेव हो गए।`,
+          savedBatchId: commitResult.batchId,
+        };
+      } catch (err) {
+        session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+        return {
+          responseText: 'सेव करते समय तकनीकी त्रुटि आई। कृपया दोबारा प्रयास करें।',
+          error: err.message,
+        };
+      }
+    }
+
+    case 'CANCEL': {
+      const hadPending = Boolean(session.pendingAction || session.clarificationContext);
+      session.pendingAction = null;
+      session.clarificationContext = null;
+      session.state = hadPending ? SESSION_STATES.CANCELLED : SESSION_STATES.IDLE;
+      session.revision += 1;
+      return {
+        responseText: hadPending ? 'ठीक है, यह खर्च रद्द कर दिया गया है।' : 'अभी कोई लंबित खर्च नहीं है।',
+      };
+    }
+
+    case 'QUERY_EXPENSES':
+    case 'QUERY_BALANCE':
+    case 'QUERY_LAST_EXPENSE': {
+      // Read-only queries MUST NOT mutate pending drafts or state
+      if (actionExecutor && typeof actionExecutor.executeQuery === 'function') {
+        const queryRes = await actionExecutor.executeQuery(intent, intentData.queryFilters);
+        return { responseText: queryRes.responseText };
+      }
+      return {
+        responseText: 'यह रीड-ओनली क्वेरी पहचान ली गई है। वास्तविक ट्रिप बैलेंस और इतिहास M2 में जुड़ेगा।',
+      };
+    }
+
+    case 'HELP': {
+      return {
+        responseText: 'आप ऐसे बोल सकते हैं: "डीजल में 3000 और खाना में 200 लगे", "डीजल 4200 था", "हां सेव कर दो", या "कितना पैसा बचा है?"।',
+      };
+    }
+
+    default: {
+      return {
+        responseText: 'माफ़ कीजिए, समझ नहीं आया। कृपया दोबारा स्पष्ट बोलें, जैसे "डीजल 3000 रुपये"।',
+        error: 'Intent could not be resolved.',
+      };
+    }
+  }
+}
+
+function buildConfirmationText(items, totalPaise) {
+  const parts = items.map(
+    (item) => `${CATEGORY_LABELS_HI[item.category] || item.category} ${formatPaiseAsRupees(item.amountPaise)}`
+  );
+  return `${parts.join(' और ')}। कुल ${formatPaiseAsRupees(totalPaise)} रुपये। सेव कर दूँ?`;
+}

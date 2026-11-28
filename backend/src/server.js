@@ -1,0 +1,43 @@
+import app from './app.js';
+import config from './config/index.js';
+import { connectDB, disconnectDB } from './utils/db.js';
+
+const start = async () => {
+  await connectDB();
+
+  const server = app.listen(config.port, () => {
+    console.log(
+      `ChalakSaathi backend running on port ${config.port} [${config.nodeEnv}]`
+    );
+    if (!config.geminiApiKey) {
+      console.log('Gemini API key not configured — running in rules-only mode');
+    }
+  });
+
+  // --------------- Graceful shutdown ---------------
+  const shutdown = async (signal) => {
+    console.log(`\n${signal} received — shutting down gracefully…`);
+    server.close(async () => {
+      try {
+        await disconnectDB();
+      } catch (err) {
+        console.error('Error during DB disconnect:', err.message);
+      }
+      process.exit(0);
+    });
+
+    // Force exit if graceful shutdown stalls
+    setTimeout(() => {
+      console.error('Shutdown timed out — forcing exit');
+      process.exit(1);
+    }, 10_000);
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+};
+
+start().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

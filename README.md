@@ -1,0 +1,2 @@
+# ChalakSaathi development starter pack
+Planning documents and coding prompts only; application source is not yet implemented. Extract into a new project directory and open it in Antigravity. Paste prompts/00_MASTER_PROMPT.md first, then prompts/01_M0_FOUNDATION.md. Approve each milestone only after reviewing its report. Target runtime after implementation: docker compose up --build, http://localhost:3000. No .env required for startup. Optional Gemini key remains server-side. See docs/ for requirements and acceptance tests.

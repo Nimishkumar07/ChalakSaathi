@@ -1,0 +1,10 @@
+# API specification v1.0
+Base /api/v1. JSON. Errors: {success:false,error:{code,message}}; use 400 validation, 401 missing session, 403 unauthorized, 404 missing, 409 stale revision, 429 rate limit, 503 dependency unavailable. Do not leak stack traces. Demo token via Authorization Bearer; scope all queries to server-authenticated workspace and role.
+## Routes
+GET /health (readiness); POST /auth/demo (create isolated workspace or authorized role switch); GET /auth/me; GET /trips/active; GET /trips/:id; GET /trips/:id/expenses; GET /trips/:id/summary; POST /voice/sessions; GET /voice/sessions/:id; POST /voice/sessions/:id/turn; DELETE /voice/sessions/:id; GET /owner/dashboard; GET /owner/trips. Optional POST/GET /trips/:id/check-ins.
+## Voice turn
+Request: {transcript:"Diesel 4200 aur khana 200",language:"hi-IN",requestId:"unique-turn-id",revision:0}. Validate length, language, revision and ID. Response: {success:true,state:"awaiting_confirmation",intent:"ADD_EXPENSE",revision:1,provider:"rules",pendingAction:{expenses:[{category:"fuel",amountPaise:420000},{category:"food",amountPaise:20000}],totalPaise:440000},responseText:"डीजल 4200 और खाना 200। कुल 4400 रुपये। सेव कर दूँ?",requiresConfirmation:true}. Return saved batch ID on confirmed success. Same request replay must not duplicate writes. Stale revision returns current state or instructs refresh. Stable commitId is distinct from per-turn requestId.
+## Intents
+ADD_EXPENSE, CORRECT_EXPENSE, REMOVE_PENDING_EXPENSE, CONFIRM, CANCEL, PROVIDE_MISSING_INFO, QUERY_EXPENSES, QUERY_BALANCE, QUERY_LAST_EXPENSE, HELP, UNKNOWN; UPDATE_TRIP optional. Strict Zod schema for provider output. Missing fields and ambiguities explicit. Rules and Gemini share contract. Server determines totals and state transitions.
+## Summary
+Return advancePaise, totalPaise, balancePaise, expenseCount, categoryTotals, trip metadata. Owner dashboard aggregates authorized trips. Expense history supports bounded pagination. Dates ISO UTC; today queries use Asia/Kolkata. Socket events expense:created, trip:updated (optional checkin:requested/responded); authorized rooms, emit after persistence, clients refresh summary.

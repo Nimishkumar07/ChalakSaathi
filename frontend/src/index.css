@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+
+  /* Brand palette — UI_UX_SPEC.md */
+  --color-navy: #101F2C;
+  --color-navy-light: #1a2f42;
+  --color-amber: #F59E0B;
+  --color-amber-dark: #D97706;
+  --color-success: #16A34A;
+  --color-off-white: #F8FAFC;
+  --color-slate-muted: #64748B;
+  --color-danger: #DC2626;
+}
+
+/* Base resets */
+body {
+  background-color: var(--color-off-white);
+  color: var(--color-navy);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Shared button utilities for the diagnostic page */
+.btn-primary {
+  @apply inline-flex items-center gap-1.5 bg-amber hover:bg-amber-dark
+         text-navy font-medium px-4 py-2 rounded-xl text-sm transition-colors cursor-pointer;
+}
+
+.btn-danger {
+  @apply inline-flex items-center gap-1.5 bg-danger hover:bg-danger/80
+         text-white font-medium px-4 py-2 rounded-xl text-sm transition-colors cursor-pointer;
+}
+
+.btn-ghost {
+  @apply inline-flex items-center gap-1.5 text-slate-muted hover:text-navy
+         font-medium px-3 py-2 rounded-xl text-sm transition-colors
+         disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer;
+}

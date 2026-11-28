@@ -1,0 +1,10 @@
+# UI/UX v1.0
+Voice-first driver, data-first owner. Brand: ChalakSaathi — हर सफ़र का साथी / Speak. Track. Settle. Midnight navy #101F2C, highway amber #F59E0B, green #16A34A, off-white #F8FAFC, slate #64748B, red #DC2626. Inter and Noto Sans Devanagari with local/system fallbacks. Radius 12–16px, driver touch targets >=56px, body 18–20px driver and 14–16px owner. Avoid generic AI gradients.
+## Screens
+/ landing: clear value proposition, driver/owner demo entry, language switch, no signup. /driver: dark mobile layout, trip route, spent and balance, prominent mic orb, transcript, voice status, example commands, parked-use warning, bottom nav. /driver/expenses: confirmed entries with category, amount, timestamp. /driver/trip: advance, total, balance. /owner: light dashboard with navy sidebar, KPI cards, category chart, trip list, recent expenses. /owner/trips and /owner/trips/:id: ledger and settlement. Optional settings and settlements routes only when functional.
+## Voice UI
+Idle, listening, processing, clarifying, speaking, awaiting confirmation, success, retry. Show recognized text and pending items; speak amounts and ask approval. Voice corrections and cancellation; accessible touch fallback. Never display saved until backend confirms. Stop mic during TTS. No fake waveforms represented as actual audio measurements. Clear browser/permission/network errors. Hindi and English strings centralized.
+## Components
+VoiceOrb, VoiceWaveform, VoiceStatus, TranscriptCard, ExpenseConfirmation, TripSummaryCard, ExpenseListItem, DriverBottomNav, OwnerSidebar, StatCard, ExpenseBreakdownChart, TripTable, SettlementSummary, LanguageSwitcher, ErrorState, EmptyState, LoadingSkeleton.
+## Layout and accessibility
+Test 320/360/390/412px, tablet and desktop. Sidebar collapses; semantic controls, visible focus, contrast, reduced motion, no color-only status. All financial values from backend. Settlement = advance minus confirmed expenses; negative means owner reimburses driver. No payment processing. Demo records clearly labeled.
