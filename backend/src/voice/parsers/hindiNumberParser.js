@@ -137,9 +137,16 @@ export function parseHindiMoneyToPaise(input) {
   // - "2 हजार" / "4.5 हजार" -> numeric + multiplier
   let total = 0;
   let i = 0;
+  let lastWasBare = false;
+  let previousMultiplier = Infinity;
 
   while (i < tokens.length) {
     const tok = tokens[i];
+    const upcomingMultiplier = MULTIPLIERS[tokens[i + 1]] || MULTIPLIERS[tokens[i + 2]];
+    if (upcomingMultiplier) {
+      if (lastWasBare || upcomingMultiplier >= previousMultiplier) return null;
+      previousMultiplier = upcomingMultiplier;
+    }
 
     // Check fraction prefix: साढ़े, सवा, पौने
     if (FRACTION_PREFIXES[tok]) {
@@ -192,6 +199,8 @@ export function parseHindiMoneyToPaise(input) {
         continue;
       }
       // Trailing base number (e.g. "तीन हजार दो सौ" or "दो हजार पचास")
+      if (lastWasBare || i !== tokens.length - 1) return null;
+      lastWasBare = true;
       total += baseVal;
       i += 1;
       continue;

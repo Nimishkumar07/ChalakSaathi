@@ -29,13 +29,14 @@ export function loadVoices() {
       resolve(voices);
       return;
     }
-    // Chrome fires voiceschanged asynchronously
-    speechSynthesis.addEventListener('voiceschanged', () => {
+    let timer;
+    const finish = () => {
+      clearTimeout(timer);
+      speechSynthesis.removeEventListener('voiceschanged', finish);
       resolve(speechSynthesis.getVoices());
-    }, { once: true });
-
-    // Safety timeout — some browsers never fire the event
-    setTimeout(() => resolve(speechSynthesis.getVoices()), 2000);
+    };
+    speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
+    timer = setTimeout(finish, 2000);
   });
 }
 

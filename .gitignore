@@ -29,3 +29,6 @@ coverage/
 
 # Docker
 .docker/
+
+# Isolated local verification snapshots
+.verification/

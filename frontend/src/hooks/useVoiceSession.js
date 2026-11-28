@@ -22,6 +22,7 @@ export function useVoiceSession({
   const sessionIdRef = useRef(null);
   const revisionRef = useRef(0);
   const inFlightRef = useRef(false);
+  const retryTurnRef = useRef(null);
 
   const tts = useSpeechSynthesis();
 
@@ -44,6 +45,8 @@ export function useVoiceSession({
     const trimmed = transcriptText?.trim();
     if (!trimmed || inFlightRef.current) return null;
 
+    sttRef.current?.stopListening();
+    tts.stop();
     inFlightRef.current = true;
     setApiError(null);
     setRecognizedTranscript(trimmed);
@@ -51,7 +54,10 @@ export function useVoiceSession({
 
     try {
       const sid = await ensureSession();
-      const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const previous = retryTurnRef.current;
+      const requestId = previous?.transcript === trimmed && previous?.revision === revisionRef.current && previous?.language === language
+        ? previous.requestId : crypto.randomUUID();
+      retryTurnRef.current = { transcript: trimmed, revision: revisionRef.current, language, requestId };
 
       const res = await fetch(`${apiBase}/sessions/${sid}/turn`, {
         method: 'POST',
@@ -65,8 +71,20 @@ export function useVoiceSession({
       });
 
       const data = await res.json();
+      retryTurnRef.current = null;
       if (!res.ok || !data.success) {
         const msg = data?.error?.message || 'Voice engine request failed';
+        if (data?.error?.currentRevision !== undefined) {
+          revisionRef.current = data.error.currentRevision;
+          setRevision(data.error.currentRevision);
+        }
+        if (res.status === 404 || data?.error?.code === 'SESSION_EXPIRED') {
+          sessionIdRef.current = null;
+          setSessionId(null);
+          revisionRef.current = 0;
+          setRevision(0);
+          setTurnResult(null);
+        }
         setApiError(msg);
         setUiState('error');
         return null;
@@ -124,6 +142,8 @@ export function useVoiceSession({
   }, [stt.isListening, stt.error, uiState]);
 
   const startMic = useCallback(() => {
+    if (inFlightRef.current) return;
+    setUiState('idle');
     tts.stop();
     setApiError(null);
     stt.startListening();
@@ -135,6 +155,7 @@ export function useVoiceSession({
   }, [stt, uiState]);
 
   const resetSession = useCallback(async () => {
+    if (inFlightRef.current) return;
     stt.stopListening();
     tts.stop();
     stt.resetTranscript();
@@ -148,6 +169,7 @@ export function useVoiceSession({
     }
 
     sessionIdRef.current = null;
+    retryTurnRef.current = null;
     revisionRef.current = 0;
     setSessionId(null);
     setRevision(0);

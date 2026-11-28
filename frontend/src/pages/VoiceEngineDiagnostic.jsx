@@ -40,7 +40,7 @@ export default function VoiceEngineDiagnostic() {
       <header className="bg-navy text-off-white px-4 py-4 shadow-md">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link to="/" className="text-slate-muted hover:text-off-white transition-colors">
+            <Link to="/" aria-label="Back to home" className="text-slate-muted hover:text-off-white transition-colors">
               <ArrowLeft className="w-5 h-5" />
             </Link>
             <div>
@@ -52,6 +52,7 @@ export default function VoiceEngineDiagnostic() {
           </div>
           <button
             onClick={session.resetSession}
+            disabled={session.uiState === 'processing'}
             className="inline-flex items-center gap-1.5 text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Reset Session
@@ -60,6 +61,7 @@ export default function VoiceEngineDiagnostic() {
       </header>
 
       <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
+        <p className="text-sm text-navy">Use voice input only when safely parked.</p>
         {/* M1 Non-Persistence Notice */}
         <div className="flex items-start gap-2.5 bg-amber/10 border border-amber/30 text-navy rounded-xl p-3.5 text-xs">
           <Database className="w-4 h-4 text-amber-dark shrink-0 mt-0.5" />
@@ -74,6 +76,7 @@ export default function VoiceEngineDiagnostic() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <select
+                aria-label="Speech language"
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
                 className="rounded-lg border border-navy/20 px-3 py-2 text-sm bg-white"
@@ -89,7 +92,7 @@ export default function VoiceEngineDiagnostic() {
               ) : (
                 <button
                   onClick={session.startMic}
-                  disabled={!stt.supported}
+                  disabled={!stt.supported || session.uiState === 'processing'}
                   className="btn-primary disabled:opacity-50"
                 >
                   <Mic className="w-4 h-4" /> Speak (Live Mic)
@@ -146,13 +149,14 @@ export default function VoiceEngineDiagnostic() {
             </label>
             <div className="flex gap-2">
               <input
+                aria-label="Debug transcript"
                 type="text"
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
                 placeholder="Type or paste Hindi/Hinglish transcript…"
-                className="flex-1 rounded-lg border border-navy/20 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber"
+                className="min-w-0 flex-1 rounded-lg border border-navy/20 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber"
               />
-              <button type="submit" disabled={!manualInput.trim()} className="btn-primary disabled:opacity-50">
+              <button type="submit" disabled={!manualInput.trim() || session.uiState === 'processing'} className="btn-primary disabled:opacity-50">
                 <Send className="w-4 h-4" /> Send Turn
               </button>
             </div>
@@ -164,6 +168,7 @@ export default function VoiceEngineDiagnostic() {
             <div className="flex flex-wrap gap-1.5">
               {REGRESSION_SAMPLES.map((sample, idx) => (
                 <button
+                  disabled={session.uiState === 'processing'}
                   key={idx}
                   type="button"
                   onClick={() => {

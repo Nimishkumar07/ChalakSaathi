@@ -19,6 +19,11 @@ export async function routeVoiceTranscript(rawTranscript, context = {}, options 
     rulesResult.intent === 'UNKNOWN' ||
     hasUnresolvedParts;
 
+  // Confirmation authority comes only from exact deterministic utterances.
+  if (['CONFIRM', 'CANCEL', 'HELP'].includes(rulesResult.intent) || (rulesResult.ambiguities.length && !rulesResult.unresolvedText)) {
+    return { provider: 'rules', normalizedTranscript, intentData: rulesResult, fallbackReason: null };
+  }
+
   // 1. If rules resolved the command cleanly, use rules immediately
   if (!needsSemanticFallback && !options.forceGemini) {
     return {
@@ -37,6 +42,10 @@ export async function routeVoiceTranscript(rawTranscript, context = {}, options 
       timeoutMs: options.timeoutMs,
     });
 
+    if (geminiRes.ok && ['CONFIRM', 'CANCEL'].includes(geminiRes.data.intent)) {
+      geminiRes.ok = false;
+      geminiRes.errorCode = 'GEMINI_UNAUTHORIZED_CONTROL';
+    }
     if (geminiRes.ok) {
       return {
         provider: 'gemini',

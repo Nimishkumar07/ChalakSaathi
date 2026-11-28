@@ -10,11 +10,19 @@ const router = Router();
  */
 const diagnosticSessions = new Map();
 
-const TurnRequestSchema = z.object({
+// Bound the ephemeral store and enforce expiry even on reads.
+router.use((_req, res, next) => {
+  for (const [id, session] of diagnosticSessions) {
+    if (Date.parse(session.expiresAt) <= Date.now()) diagnosticSessions.delete(id);
+  }
+  next();
+});
+
+const TurnRequestSchema = z.strictObject({
   transcript: z.string().trim().min(1, 'Transcript is required').max(1000, 'Transcript too long'),
   language: z.enum(['hi-IN', 'en-IN']).optional().default('hi-IN'),
-  requestId: z.string().trim().min(1).max(100).optional(),
-  revision: z.number().int().nonnegative().optional(),
+  requestId: z.string().trim().min(1).max(100),
+  revision: z.number().int().nonnegative(),
 });
 
 /**
@@ -22,6 +30,7 @@ const TurnRequestSchema = z.object({
  * Creates a temporary M1 diagnostic voice session.
  */
 router.post('/sessions', (_req, res) => {
+  if (diagnosticSessions.size >= 1000) return res.status(503).json({ success: false, error: { code: 'CAPACITY_REACHED', message: 'Diagnostic session capacity reached. Retry later.' } });
   const session = createSessionState();
   diagnosticSessions.set(session.id, session);
 
@@ -84,8 +93,8 @@ router.post('/sessions/:id/turn', async (req, res, next) => {
     const turnResult = await processConversationTurn(session, {
       transcript: parsed.data.transcript,
       language: parsed.data.language,
-      requestId: parsed.data.requestId || `diag-${Date.now()}`,
-      revision: parsed.data.revision ?? session.revision,
+      requestId: parsed.data.requestId,
+      revision: parsed.data.revision,
     });
 
     if (!turnResult.ok) {

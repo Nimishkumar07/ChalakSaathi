@@ -178,7 +178,7 @@ describe('Gemini Provider & Routing (Mocked)', () => {
     };
 
     const routed = await routeVoiceTranscript(
-      'गाड़ी की धुलाई और ग्रीसिंग करवाने में खर्च हो गए',
+      'कृपया खर्च जोड़िए और toll 150',
       {},
       { geminiClient: goodClient }
     );
@@ -205,6 +205,7 @@ describe('Diagnostic HTTP API (/api/v1/diagnostics/voice-engine)', () => {
       .send({
         transcript: 'डीजल में 3000 पंचर में 400 नहीं 450 और खाने में ₹200 लगे',
         revision: 0,
+        requestId: 'http-turn',
       });
 
     expect(turn1.status).toBe(200);
@@ -216,6 +217,7 @@ describe('Diagnostic HTTP API (/api/v1/diagnostics/voice-engine)', () => {
       .send({
         transcript: 'हां सेव कर दो',
         revision: 0,
+        requestId: 'http-stale',
       });
     expect(staleTurn.status).toBe(409);
     expect(staleTurn.body.error.code).toBe('STALE_REVISION');

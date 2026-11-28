@@ -1,4 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
+import { parseHindiMoneyToPaise } from '../parsers/hindiNumberParser.js';
+import { transcriptCategories } from './rulesProvider.js';
 import config from '../../config/index.js';
 import { validateProviderOutput, EXPENSE_CATEGORIES, VOICE_INTENTS } from '../schemas/intentSchema.js';
 
@@ -66,6 +68,7 @@ export async function parseWithGemini(transcript, context = {}, options = {}) {
 
   const userPrompt = `Pending Context: ${JSON.stringify(minimalContext)}\n<USER_TRANSCRIPT>\n${transcript}\n</USER_TRANSCRIPT>`;
 
+  let timeoutHandle;
   try {
     const responsePromise = ai.models.generateContent({
       model: config.geminiModel,
@@ -78,7 +81,7 @@ export async function parseWithGemini(transcript, context = {}, options = {}) {
     });
 
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), timeoutMs);
+      timeoutHandle = setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), timeoutMs);
     });
 
     const response = await Promise.race([responsePromise, timeoutPromise]);
@@ -106,10 +109,24 @@ export async function parseWithGemini(transcript, context = {}, options = {}) {
       };
     }
 
-    return {
-      ok: true,
-      data: validation.data,
-    };
+    // Ground every proposed amount/category in transcript or existing correction context.
+    // Unknown number expressions are clarification requests, never guessed money.
+    const tokens = transcript.split(/\s+/).map(t => t.replace(/[!?]|[.,]$/g, ''));
+    const amounts = new Set();
+    for (let start = 0; start < tokens.length; start++) {
+      for (let end = start + 1; end <= Math.min(start + 8, tokens.length); end++) {
+        const amount = parseHindiMoneyToPaise(tokens.slice(start, end).join(' '));
+        if (amount !== null) amounts.add(amount);
+      }
+    }
+    const categories = new Set(transcriptCategories(transcript));
+    const data = validation.data;
+    const moneyFields = [...data.expenses.map(e => e.amountPaise), ...data.corrections.map(c => c.newAmountPaise), ...data.missingFields.map(m => m.amountPaise)].filter(v => v !== undefined);
+    const categoryFields = [...data.expenses.map(e => e.category), ...data.corrections.map(c => c.newCategory), ...data.missingFields.map(m => m.category)].filter(Boolean);
+    if (moneyFields.some(v => !amounts.has(v)) || categoryFields.some(c => !categories.has(c))) {
+      return { ok: false, errorCode: 'GEMINI_UNGROUNDED_OUTPUT', message: 'Please repeat the expense category and amount explicitly.' };
+    }
+    return { ok: true, data };
   } catch (err) {
     if (err.message === 'GEMINI_TIMEOUT') {
       return {
@@ -121,7 +138,9 @@ export async function parseWithGemini(transcript, context = {}, options = {}) {
     return {
       ok: false,
       errorCode: 'GEMINI_ERROR',
-      message: err.message || 'Gemini provider failed.',
+      message: 'Gemini provider failed. Please retry or use a supported rules command.',
     };
+  } finally {
+    clearTimeout(timeoutHandle);
   }
 }

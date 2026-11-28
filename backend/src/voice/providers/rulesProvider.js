@@ -48,7 +48,7 @@ const INLINE_SELF_CORRECTION = /(?:^|\s)(?:नहीं|nahi|बल्कि|bal
  * @param {{ state?: string, pendingItems?: Array<{id: string, category: string, amountPaise: number}>, missingField?: string }} context
  */
 export function parseWithRules(rawTranscript, context = {}) {
-  const normalized = normalizeTranscript(rawTranscript);
+  let normalized = normalizeTranscript(rawTranscript);
 
   if (!normalized) {
     return buildValidated({
@@ -71,16 +71,24 @@ export function parseWithRules(rawTranscript, context = {}) {
     });
   }
 
+  normalized = normalized.replace(/[.!?]+$/g, '').trim();
+
+  if (normalized.split(/\s+/).includes('पर्ची')) {
+    return buildValidated({ intent: 'UNKNOWN', ambiguities: [{ type: 'AMBIGUOUS_CATEGORY', message: 'पर्ची टोल की है या पार्किंग की? कृपया श्रेणी और रकम बताएं।' }] });
+  }
+
+  const controlText = normalized.replace(/[,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+
   // 1. Exact Confirmation / Cancellation / Help checks (must match whole utterance)
-  if (CONFIRM_PATTERNS.some((p) => p.test(normalized))) {
+  if (CONFIRM_PATTERNS.some((p) => p.test(controlText))) {
     return buildValidated({ intent: 'CONFIRM', confidence: 1 });
   }
 
-  if (CANCEL_PATTERNS.some((p) => p.test(normalized))) {
+  if (CANCEL_PATTERNS.some((p) => p.test(controlText))) {
     return buildValidated({ intent: 'CANCEL', confidence: 1 });
   }
 
-  if (HELP_PATTERNS.some((p) => p.test(normalized))) {
+  if (HELP_PATTERNS.some((p) => p.test(controlText))) {
     return buildValidated({ intent: 'HELP', confidence: 1 });
   }
 
@@ -102,7 +110,7 @@ export function parseWithRules(rawTranscript, context = {}) {
   // e.g., "नहीं डीजल 4200 था" or "डीजल 4200 कर दो"
   if (
     (context.state === 'awaiting_confirmation' || (context.pendingItems && context.pendingItems.length > 0)) &&
-    CORRECTION_MARKERS.test(normalized) &&
+    (CORRECTION_MARKERS.test(normalized) || /(?:हटा|hata|remove|delete|निकाल|nikaal)/i.test(normalized)) &&
     !hasMultipleDistinctCategories(normalized)
   ) {
     const correctionResult = tryParseCorrection(normalized, context.pendingItems || []);
@@ -205,7 +213,7 @@ function tryParseCorrection(text, pendingItems) {
   }
 
   const category = findFirstCategory(text);
-  const amountPaise = extractMonetaryAmountFromClause(text);
+  const amountPaise = extractMonetaryAmountWithSelfCorrection(text);
 
   if (!amountPaise) {
     return null;
@@ -375,12 +383,8 @@ function splitByCategoryBoundaries(phrase) {
 function extractMonetaryAmountWithSelfCorrection(clause) {
   if (INLINE_SELF_CORRECTION.test(clause)) {
     const parts = clause.split(/(?:^|\s)(?:nahi|balki|instead|नहीं|बल्कि)(?=\s|$)/i);
-    // Walk backwards from the corrected part
-    for (let i = parts.length - 1; i >= 0; i--) {
-      const amt = extractMonetaryAmountFromClause(parts[i]);
-      if (amt !== null) return amt;
-    }
-    return null;
+    // Never fall back to the amount explicitly rejected by the speaker.
+    return extractMonetaryAmountFromClause(parts.at(-1));
   }
   return extractMonetaryAmountFromClause(clause);
 }
@@ -397,13 +401,13 @@ function extractMonetaryAmountFromClause(clause) {
     'है', 'हैं', 'hai', 'hain',
     'पर', 'par', 'pe', 'पे', 'को', 'ko',
     'नहीं', 'nahi', 'बल्कि', 'balki', 'instead',
-    'कर', 'दो', 'kar', 'do', 'kardo', 'wala', 'वाला',
+    'कर', 'kar', 'kardo', 'wala', 'वाला',
     'for', 'on', 'spent', 'paid', 'rs', 'inr',
   ]);
 
   const tokens = clause
     .split(/\s+/)
-    .map((t) => t.replace(/[.,!?]/g, ''))
+    .map((t) => t.replace(/[!?]|[.,]$/g, ''))
     .filter(Boolean)
     .filter((t) => {
       const lower = t.toLowerCase();
@@ -416,14 +420,7 @@ function extractMonetaryAmountFromClause(clause) {
   const direct = parseHindiMoneyToPaise(tokens.join(' '));
   if (direct !== null) return direct;
 
-  // Try contiguous sub-windows (handles stray unknown words)
-  for (let start = 0; start < tokens.length; start++) {
-    for (let end = tokens.length; end > start; end--) {
-      const candidate = tokens.slice(start, end).join(' ');
-      const parsed = parseHindiMoneyToPaise(candidate);
-      if (parsed !== null) return parsed;
-    }
-  }
+  // Unknown or invalid fragments must not be silently discarded.
 
   return null;
 }
@@ -448,4 +445,9 @@ function hasMultipleDistinctCategories(text) {
     }
   }
   return found.size > 1;
+}
+
+// Shared grounding vocabulary; Gemini may interpret syntax, but cannot invent a category.
+export function transcriptCategories(text) {
+  return [...new Set(text.split(/\s+/).map(w => SYNONYM_TO_CATEGORY.get(w.replace(/[.,!?]/g, '').toLowerCase())).filter(Boolean))];
 }

@@ -46,14 +46,14 @@ export const PositivePaiseSchema = z
   .positive('Amount must be greater than zero')
   .max(MAX_AMOUNT_PAISE, 'Amount exceeds maximum allowed limit');
 
-export const ParsedExpenseItemSchema = z.object({
+export const ParsedExpenseItemSchema = z.strictObject({
   category: CategorySchema,
   amountPaise: PositivePaiseSchema,
   description: z.string().trim().max(200).optional().default(''),
 });
 
-export const CorrectionItemSchema = z.object({
-  targetItemId: z.string().trim().optional(),
+export const CorrectionItemSchema = z.strictObject({
+  targetItemId: z.string().trim().min(1).max(100).optional(),
   targetCategory: CategorySchema.optional(),
   newCategory: CategorySchema.optional(),
   newAmountPaise: PositivePaiseSchema.optional(),
@@ -63,21 +63,21 @@ export const CorrectionItemSchema = z.object({
   { message: 'Correction must specify at least one updated field' }
 );
 
-export const MissingFieldSchema = z.object({
+export const MissingFieldSchema = z.strictObject({
   field: z.enum(['amount', 'category']),
   category: CategorySchema.optional(),
   amountPaise: PositivePaiseSchema.optional(),
   fragment: z.string().trim().max(200).optional(),
-});
+}).refine(m => m.field === 'amount' ? Boolean(m.category) : m.amountPaise !== undefined, { message: 'Missing field must include its known category or amount' });
 
-export const AmbiguitySchema = z.object({
+export const AmbiguitySchema = z.strictObject({
   type: z.enum(['AMBIGUOUS_CORRECTION_TARGET', 'AMBIGUOUS_AMOUNT', 'AMBIGUOUS_CATEGORY', 'UNRESOLVED_FRAGMENT']),
   message: z.string().trim().max(300),
-  candidateIds: z.array(z.string()).optional(),
+  candidateIds: z.array(z.string().max(100)).max(MAX_BATCH_ITEMS).optional(),
   fragment: z.string().trim().max(200).optional(),
 });
 
-export const QueryFiltersSchema = z.object({
+export const QueryFiltersSchema = z.strictObject({
   period: z.enum(['today', 'trip', 'all']).optional(),
   category: CategorySchema.optional(),
 });
@@ -85,16 +85,16 @@ export const QueryFiltersSchema = z.object({
 /**
  * Strict structured output contract shared by both Rules and Gemini providers.
  */
-export const VoiceIntentOutputSchema = z.object({
+export const VoiceIntentOutputSchema = z.strictObject({
   intent: IntentTypeSchema,
   expenses: z.array(ParsedExpenseItemSchema).max(MAX_BATCH_ITEMS).default([]),
   corrections: z.array(CorrectionItemSchema).max(MAX_BATCH_ITEMS).default([]),
-  removeTargets: z.array(z.object({
-    targetItemId: z.string().trim().optional(),
+  removeTargets: z.array(z.strictObject({
+    targetItemId: z.string().trim().min(1).max(100).optional(),
     targetCategory: CategorySchema.optional(),
-  })).default([]),
-  missingFields: z.array(MissingFieldSchema).default([]),
-  ambiguities: z.array(AmbiguitySchema).default([]),
+  })).max(MAX_BATCH_ITEMS).default([]),
+  missingFields: z.array(MissingFieldSchema).max(MAX_BATCH_ITEMS).default([]),
+  ambiguities: z.array(AmbiguitySchema).max(MAX_BATCH_ITEMS).default([]),
   queryFilters: QueryFiltersSchema.optional(),
   confidence: z.number().min(0).max(1).optional().default(1),
   unresolvedText: z.string().trim().max(500).optional(),

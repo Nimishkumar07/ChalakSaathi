@@ -39,7 +39,9 @@ export function useSpeechRecognition({
     clearTimer();
     if (recognitionRef.current) {
       try {
-        recognitionRef.current.stop();
+        const current = recognitionRef.current;
+        current.onresult = current.onstart = current.onend = current.onerror = null;
+        current.abort();
       } catch {
         /* ignore */
       }
@@ -57,12 +59,15 @@ export function useSpeechRecognition({
     // Ensure no stale instance is running
     if (recognitionRef.current) {
       try {
-        recognitionRef.current.abort();
+        const current = recognitionRef.current;
+        current.onresult = current.onstart = current.onend = current.onerror = null;
+        current.abort();
       } catch {
         /* ignore */
       }
     }
 
+    clearTimer();
     setError(null);
     setInterimTranscript('');
     lastSubmittedRef.current = '';
@@ -113,6 +118,7 @@ export function useSpeechRecognition({
         setFinalTranscript(trimmedFinal);
         setInterimTranscript('');
         if (lastConfidence !== null) setConfidence(lastConfidence);
+        stopListening();
         onFinalRef.current?.(trimmedFinal, lastConfidence);
       }
     };
@@ -158,7 +164,9 @@ export function useSpeechRecognition({
       clearTimer();
       if (recognitionRef.current) {
         try {
-          recognitionRef.current.abort();
+          const current = recognitionRef.current;
+          current.onresult = current.onstart = current.onend = current.onerror = null;
+          current.abort();
         } catch {
           /* ignore */
         }

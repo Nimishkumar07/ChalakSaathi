@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { MAX_BATCH_ITEMS } from './schemas/intentSchema.js';
 import { routeVoiceTranscript } from './providers/providerRouter.js';
 
 export const SESSION_STATES = {
@@ -55,7 +56,19 @@ export function createSessionState(sessionId = crypto.randomUUID()) {
  * @param {{ transcript: string, language?: string, requestId: string, revision: number }} turnInput
  * @param {{ actionExecutor?: { commitExpenses?: Function, executeQuery?: Function }, routerOptions?: object }} deps
  */
+const turnQueues = new WeakMap();
+const replayCaches = new WeakMap();
+
+// Serialize the complete async parse/transition, then check revision inside the lock.
 export async function processConversationTurn(session, turnInput, deps = {}) {
+  const previous = turnQueues.get(session) || Promise.resolve();
+  const next = previous.catch(() => {}).then(() => processTurn(session, turnInput, deps));
+  turnQueues.set(session, next);
+  try { return await next; }
+  finally { if (turnQueues.get(session) === next) turnQueues.delete(session); }
+}
+
+async function processTurn(session, turnInput, deps = {}) {
   const { transcript, requestId, revision } = turnInput;
   const { actionExecutor = null, routerOptions = {} } = deps;
 
@@ -68,15 +81,15 @@ export async function processConversationTurn(session, turnInput, deps = {}) {
     };
   }
 
-  // 2. Idempotent replay check for duplicate requestId
-  if (requestId && session.lastRequestId === requestId && session.lastResponse) {
-    return {
-      ok: true,
-      statusCode: 200,
-      session,
-      result: { ...session.lastResponse, replayed: true },
-    };
+  const cache = replayCaches.get(session) || new Map();
+  replayCaches.set(session, cache);
+  if (cache.has(requestId)) {
+    const cached = cache.get(requestId);
+    if (cached.transcript !== transcript) return { ok: false, statusCode: 409, error: { code: 'REQUEST_ID_CONFLICT', message: 'Request ID was already used for another transcript.' } };
+    return { ok: true, statusCode: 200, session, result: { ...structuredClone(cached.result), replayed: true } };
   }
+
+  if (cache.size >= 100) return { ok: false, statusCode: 429, error: { code: 'SESSION_TURN_LIMIT', message: 'Start a new diagnostic session after 100 turns.' } };
 
   // 3. Revision CAS check
   if (typeof revision === 'number' && revision !== session.revision) {
@@ -133,7 +146,9 @@ export async function processConversationTurn(session, turnInput, deps = {}) {
     ...(transition.error ? { validationError: transition.error } : {}),
   };
 
-  session.lastResponse = responsePayload;
+  session.lastResponse = structuredClone(responsePayload);
+  if (requestId) cache.set(requestId, { transcript, result: structuredClone(responsePayload) });
+
 
   return {
     ok: true,
@@ -156,8 +171,12 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
 
   switch (intent) {
     case 'ADD_EXPENSE': {
+      if (missingFields.length > 1 || (missingFields.length && expenses.length)) {
+        return { responseText: 'कुछ खर्च अधूरे हैं। कृपया प्रत्येक खर्च की श्रेणी और रकम अलग-अलग बताएं।', error: 'Incomplete multi-expense command; draft unchanged.' };
+      }
       // Check if missing amount or category
       if (missingFields && missingFields.length > 0 && expenses.length === 0) {
+        if (!session.pendingAction && !session.clarificationContext) session.commitId = crypto.randomUUID();
         const mf = missingFields[0];
         session.state = SESSION_STATES.CLARIFYING;
         session.clarificationContext = {
@@ -180,9 +199,10 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
       }
 
       const existingItems = session.pendingAction?.expenses || [];
-      let nextIdx = existingItems.length + 1;
+      if (existingItems.length + expenses.length > MAX_BATCH_ITEMS) return { responseText: 'एक बार में अधिकतम 20 खर्च बोलें।', error: 'Batch item limit exceeded.' };
+      if (existingItems.length === 0 && !session.clarificationContext) session.commitId = crypto.randomUUID();
       const newItems = expenses.map((e) => ({
-        id: `item-${nextIdx++}`,
+        id: crypto.randomUUID(),
         category: e.category,
         amountPaise: e.amountPaise,
         description: e.description || '',
@@ -206,6 +226,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
         };
       }
 
+      if ((session.pendingAction?.expenses.length || 0) >= MAX_BATCH_ITEMS) return { responseText: 'एक बार में अधिकतम 20 खर्च बोलें।', error: 'Batch item limit exceeded.' };
       const ctx = session.clarificationContext;
       const mf = missingFields?.[0];
       const category = ctx.category || mf?.category;
@@ -220,7 +241,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
 
       const existingItems = session.pendingAction?.expenses || [];
       const newItem = {
-        id: `item-${existingItems.length + 1}`,
+        id: crypto.randomUUID(),
         category,
         amountPaise,
         description: '',
@@ -255,6 +276,10 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
       for (const corr of corrections) {
         let targetIdx = -1;
         if (corr.targetItemId) {
+          const target = items.find(i => i.id === corr.targetItemId);
+          if (target && ((corr.targetCategory && corr.targetCategory !== target.category) || items.filter(i => i.category === target.category).length > 1)) {
+            return { responseText: 'कृपया स्पष्ट करें कि किस खर्च को बदलना है।', error: 'Ambiguous or inconsistent correction target.' };
+          }
           targetIdx = items.findIndex((i) => i.id === corr.targetItemId);
         } else if (corr.targetCategory) {
           const matches = items.filter((i) => i.category === corr.targetCategory);
@@ -302,6 +327,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
         if (target.targetItemId) {
           items = items.filter((i) => i.id !== target.targetItemId);
         } else if (target.targetCategory) {
+          if (items.filter(i => i.category === target.targetCategory).length !== 1) return { responseText: 'कृपया स्पष्ट करें कि कौन सा खर्च हटाना है।', error: 'Ambiguous or missing removal target.' };
           const idx = items.findIndex((i) => i.category === target.targetCategory);
           if (idx !== -1) items.splice(idx, 1);
         }
@@ -321,7 +347,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
     }
 
     case 'CONFIRM': {
-      if (session.state !== SESSION_STATES.AWAITING_CONFIRMATION || !session.pendingAction) {
+      if (session.state !== SESSION_STATES.AWAITING_CONFIRMATION || !session.pendingAction || session.clarificationContext) {
         return {
           responseText: 'सेव करने के लिए अभी कोई लंबित खर्च नहीं है। पहले खर्च बोलें।',
           error: 'Nothing pending to confirm.',
@@ -346,7 +372,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
           provider,
         });
 
-        if (!commitResult?.success) {
+        if (!commitResult?.success || !commitResult.batchId) {
           // Preserve draft on recoverable commit failure
           session.state = SESSION_STATES.AWAITING_CONFIRMATION;
           return {
@@ -367,7 +393,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
         session.state = SESSION_STATES.AWAITING_CONFIRMATION;
         return {
           responseText: 'सेव करते समय तकनीकी त्रुटि आई। कृपया दोबारा प्रयास करें।',
-          error: err.message,
+          error: 'Persistence executor failed.',
         };
       }
     }
