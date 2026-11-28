@@ -30,7 +30,7 @@ const CONFIRM_PATTERNS = [
 ];
 
 const CANCEL_PATTERNS = [
-  /^(?:cancel|रद्द|रद्द करो|रद्द कर दो|cancel kar do|cancel karo|मत सेव करो|mat save karo|छोड़ो|chhodo|chodo|नहीं चाहिए|nahi chahiye|ruko|रुको)$/i,
+  /^(?:रहने दो|जाने दो|नहीं सेव मत करो|rehne do|jane do|don't save|do not save|cancel|रद्द|रद्द करो|रद्द कर दो|cancel kar do|cancel karo|मत सेव करो|mat save karo|छोड़ो|chhodo|chodo|नहीं चाहिए|nahi chahiye|ruko|रुको)$/i,
 ];
 
 const HELP_PATTERNS = [
@@ -91,6 +91,8 @@ export function parseWithRules(rawTranscript, context = {}) {
   if (HELP_PATTERNS.some((p) => p.test(controlText))) {
     return buildValidated({ intent: 'HELP', confidence: 1 });
   }
+
+  if (/^(?:पूरा लंबित हिसाब|पूरा हिसाब|पूरी सूची|pending breakdown|full breakdown|poora hisaab)$/i.test(controlText)) return buildValidated({ intent: 'REVIEW_PENDING', confidence: 1 });
 
   // 2. Financial Read-Only Queries
   const queryResult = tryParseQuery(normalized);
@@ -154,7 +156,7 @@ function tryParseQuery(text) {
 
   // Balance / advance query
   if (/(?:kitna\s+paisa\s+bacha|कितना\s+पैसा\s+बचा|balance|बचा\s+है|bacha\s+hai|baki\s+paisa|बाकी\s+पैसा|advance|एडवांस)/i.test(lower)) {
-    return { intent: 'QUERY_BALANCE', confidence: 0.95 };
+    return { intent: 'QUERY_BALANCE', ...(/advance|एडवांस/i.test(lower) ? { queryFilters: { metric: 'advance' } } : {}), confidence: 0.95 };
   }
 
   // Last expense query

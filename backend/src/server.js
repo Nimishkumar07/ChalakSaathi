@@ -1,9 +1,11 @@
+import { ensureFinancialIndexes } from './models/index.js';
 import app from './app.js';
 import config from './config/index.js';
 import { connectDB, disconnectDB } from './utils/db.js';
 
 const start = async () => {
   await connectDB();
+  await ensureFinancialIndexes();
 
   const server = app.listen(config.port, () => {
     console.log(

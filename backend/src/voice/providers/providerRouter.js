@@ -20,7 +20,7 @@ export async function routeVoiceTranscript(rawTranscript, context = {}, options 
     hasUnresolvedParts;
 
   // Confirmation authority comes only from exact deterministic utterances.
-  if (['CONFIRM', 'CANCEL', 'HELP'].includes(rulesResult.intent) || (rulesResult.ambiguities.length && !rulesResult.unresolvedText)) {
+  if (['CONFIRM', 'CANCEL', 'HELP', 'REVIEW_PENDING'].includes(rulesResult.intent) || (rulesResult.ambiguities.length && !rulesResult.unresolvedText)) {
     return { provider: 'rules', normalizedTranscript, intentData: rulesResult, fallbackReason: null };
   }
 

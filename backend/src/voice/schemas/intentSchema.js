@@ -27,6 +27,7 @@ export const VOICE_INTENTS = [
   'QUERY_BALANCE',
   'QUERY_LAST_EXPENSE',
   'HELP',
+  'REVIEW_PENDING',
   'UNKNOWN',
 ];
 
@@ -78,6 +79,7 @@ export const AmbiguitySchema = z.strictObject({
 });
 
 export const QueryFiltersSchema = z.strictObject({
+  metric: z.enum(['advance', 'balance']).optional(),
   period: z.enum(['today', 'trip', 'all']).optional(),
   category: CategorySchema.optional(),
 });

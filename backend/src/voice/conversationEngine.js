@@ -216,7 +216,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
       session.state = SESSION_STATES.AWAITING_CONFIRMATION;
       session.revision += 1;
 
-      return { responseText: buildConfirmationText(merged, totalPaise) };
+      return { responseText: buildConfirmationText(merged, totalPaise, { addedItems: newItems }) };
     }
 
     case 'PROVIDE_MISSING_INFO': {
@@ -314,7 +314,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
       session.state = SESSION_STATES.AWAITING_CONFIRMATION;
       session.revision += 1;
 
-      return { responseText: buildConfirmationText(items, totalPaise) };
+      return { responseText: buildConfirmationText(items, totalPaise, { correctedItems: items.filter(i => corrections.some(c => c.targetItemId === i.id || c.targetCategory === i.category)) }) };
     }
 
     case 'REMOVE_PENDING_EXPENSE': {
@@ -402,11 +402,16 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
       const hadPending = Boolean(session.pendingAction || session.clarificationContext);
       session.pendingAction = null;
       session.clarificationContext = null;
-      session.state = hadPending ? SESSION_STATES.CANCELLED : SESSION_STATES.IDLE;
+      session.state = SESSION_STATES.CANCELLED;
+      session.commitId = crypto.randomUUID();
       session.revision += 1;
       return {
         responseText: hadPending ? 'ठीक है, यह खर्च रद्द कर दिया गया है।' : 'अभी कोई लंबित खर्च नहीं है।',
       };
+    }
+
+    case 'REVIEW_PENDING': {
+      return { responseText: session.pendingAction ? buildConfirmationText(session.pendingAction.expenses, session.pendingAction.totalPaise, { full: true }) : 'अभी कोई लंबित खर्च नहीं है।' };
     }
 
     case 'QUERY_EXPENSES':
@@ -437,7 +442,15 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
   }
 }
 
-function buildConfirmationText(items, totalPaise) {
+function buildConfirmationText(items, totalPaise, { addedItems = [], correctedItems = [], full = false } = {}) {
+  if (correctedItems.length) {
+    const changes = correctedItems.map(i => `${CATEGORY_LABELS_HI[i.category]} ${formatPaiseAsRupees(i.amountPaise)}`).join(' और ');
+    return `${changes} कर दिया। नया कुल ${formatPaiseAsRupees(totalPaise)} रुपये। सेव कर दूँ?`;
+  }
+  if (items.length > 3 && !full) {
+    const added = addedItems.length === 1 ? `${CATEGORY_LABELS_HI[addedItems[0].category]} ${formatPaiseAsRupees(addedItems[0].amountPaise)} रुपये जोड़े। ` : addedItems.length ? `${addedItems.length} खर्च जोड़े। ` : '';
+    return `${added}${items.length} लंबित खर्च, कुल ${formatPaiseAsRupees(totalPaise)} रुपये। पूरी सूची के लिए "पूरा लंबित हिसाब" बोलें। सेव कर दूँ?`;
+  }
   const parts = items.map(
     (item) => `${CATEGORY_LABELS_HI[item.category] || item.category} ${formatPaiseAsRupees(item.amountPaise)}`
   );

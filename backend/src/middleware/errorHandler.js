@@ -18,8 +18,9 @@ export function notFoundHandler(req, res, _next) {
  */
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, _next) {
-  const statusCode = err.statusCode || 500;
-  const message = statusCode === 500 ? 'Internal server error' : err.message;
+  const databaseError = /Mongo|Mongoose/.test(err.name || '');
+  const statusCode = err.statusCode || (['ValidationError', 'CastError'].includes(err.name) ? 400 : databaseError ? 503 : 500);
+  const message = statusCode === 500 ? 'Internal server error' : databaseError ? 'Database temporarily unavailable. Retry to recover the operation.' : err.message;
 
   if (statusCode === 500) {
     console.error('Unhandled error:', err);
@@ -28,8 +29,9 @@ export function errorHandler(err, req, res, _next) {
   res.status(statusCode).json({
     success: false,
     error: {
-      code: err.code || 'INTERNAL_ERROR',
+      code: typeof err.code === 'string' ? err.code : databaseError ? 'DATABASE_UNAVAILABLE' : 'INTERNAL_ERROR',
       message,
+      ...(err.currentRevision !== undefined ? { currentRevision: err.currentRevision, currentState: err.currentState } : {}),
     },
   });
 }

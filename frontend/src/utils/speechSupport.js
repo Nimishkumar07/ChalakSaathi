@@ -42,7 +42,7 @@ export function loadVoices() {
 
 /** Filters voices for Hindi (hi / hi-IN / hi-*). */
 export function filterHindiVoices(voices) {
-  return voices.filter((v) => v.lang.startsWith('hi'));
+  return voices.filter((v) => v.lang.toLowerCase().startsWith('hi'));
 }
 
 /** Maps SpeechRecognition error codes to user-friendly messages. */

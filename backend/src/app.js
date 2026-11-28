@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import config from './config/index.js';
 import healthRouter from './routes/health.js';
+import financialRouter from './routes/financial.js';
 import voiceDiagnosticRouter from './routes/voiceDiagnostic.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
@@ -25,6 +26,7 @@ if (config.nodeEnv !== 'test') {
 
 // --------------- Rate limiting ---------------
 const limiter = rateLimit({
+  skip: () => config.nodeEnv === 'test',
   windowMs: 15 * 60 * 1000,
   max: 200,
   standardHeaders: true,
@@ -39,6 +41,7 @@ app.use(limiter);
 // --------------- Routes ---------------
 app.use('/api/v1', healthRouter);
 app.use('/api/v1/diagnostics/voice-engine', voiceDiagnosticRouter);
+app.use('/api/v1', financialRouter);
 
 // --------------- Error handling ---------------
 app.use(notFoundHandler);

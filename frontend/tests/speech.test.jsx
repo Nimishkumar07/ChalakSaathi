@@ -90,6 +90,53 @@ describe('Browser speech lifecycle (simulated API, no microphone claim)', () => 
     const retry = JSON.parse(fetchMock.mock.calls[2][1].body);
     expect(retry.requestId).toBe(first.requestId); expect(result.current.revision).toBe(1);
   });
+  it('sends opaque authentication headers and recovers a durable pending session', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, session: { id: 'durable', revision: 5, state: 'awaiting_confirmation', pendingAction: { expenses: [], totalPaise: 1250 } } }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useVoiceSession({ apiBase: '/api/v1/voice', token: 'dummy-test-token', autoSpeak: false }));
+    await act(async () => { await result.current.restoreSession('durable'); });
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer dummy-test-token');
+    expect(result.current.revision).toBe(5); expect(result.current.turnResult.pendingAction.totalPaise).toBe(1250);
+    await act(async () => { await result.current.resetSession(); });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).revision).toBe(5);
+  });
+  it('selects an exact Hindi voice, slows playback and ignores interrupted utterance callbacks', () => {
+    const ended = vi.fn();
+    const voices = [{ lang: 'hi', name: 'generic' }, { lang: 'hi-IN', name: 'Hindi India' }];
+    browserSpeechProvider.speak('10,250 रुपये', { hindiVoices: voices, onEnd: ended });
+    const first = synth.speak.mock.calls[0][0];
+    expect(first.voice.name).toBe('Hindi India'); expect(first.rate).toBe(0.9); expect(first.text).toBe('10250 रुपये');
+    browserSpeechProvider.stopSpeaking(); first.onend(); expect(ended).not.toHaveBeenCalled();
+  });
+  it('loads a stale draft before adopting its new revision', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'cas', revision: 0 } }) })
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ success: false, error: { code: 'STALE_REVISION', currentRevision: 2, message: 'Draft changed' } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'cas', revision: 2, state: 'awaiting_confirmation', pendingAction: { expenses: [{ category: 'fuel', amountPaise: 20000 }], totalPaise: 20000 } } }) }));
+    const { result } = renderHook(() => useVoiceSession({ autoSpeak: false }));
+    await act(async () => { await result.current.submitTranscript('yes'); });
+    expect(result.current.revision).toBe(2); expect(result.current.turnResult.pendingAction.totalPaise).toBe(20000);
+    expect(result.current.apiError).toBe('Draft changed');
+  });
+  it('honors an explicitly selected Hindi playback voice', () => {
+    browserSpeechProvider.speak('100 रुपये', { hindiVoices: [{ lang: 'hi-IN', name: 'Microsoft' }, { lang: 'hi-IN', name: 'Google हिन्दी' }], preferredVoiceName: 'Google हिन्दी' });
+    expect(synth.speak.mock.calls[0][0].voice.name).toBe('Google हिन्दी');
+  });
+  it('does not play late speech after leaving a financial voice view', async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'leave', revision: 0 } }) })
+      .mockImplementationOnce(async () => { await gate; return { ok: true, json: async () => ({ success: true, revision: 1, responseText: '100 रुपये' }) }; }));
+    const { result, unmount } = renderHook(() => useVoiceSession());
+    await waitFor(() => expect(result.current.tts.hasHindiVoice).toBe(true));
+    let pending;
+    act(() => { pending = result.current.submitTranscript('diesel 100'); });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    unmount();
+    await act(async () => { release(); await pending; });
+    expect(synth.speak).not.toHaveBeenCalled();
+  });
   it('exposes network failures and discards expired session IDs for retry', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'expired', revision: 0 } }) })

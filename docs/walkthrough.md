@@ -1,3 +1,196 @@
+# ChalakSaathi — M2 implementation and verification
+
+November 28, 2026 (IST). **M2 implemented; automated financial, real MongoDB, Docker/Nginx, restart and typed Chrome UI checks passed. Physical Hindi microphone/TTS retesting remains manual. Stop here for review; M3 has not started.** Prior M1/M0 reports below are historical. M1 implementation approval was supplied in this request; the user reported six of eight manual checks passing, cancellation failing and Hindi TTS partial.
+
+## 1. Implementation summary and changed files
+
+Preserved the existing React/Vite/Express/Mongoose stack, rules-first parsing, optional Gemini, both earlier diagnostics, all 79 backend and seven frontend tests, keyless three-service Docker architecture, Nginx DNS recovery and all existing volumes/data. Added authenticated financial workflows and `/diagnostics/expenses`; no final driver/owner UI, charts, Socket.IO, deployment, push, commit or submission.
+
+| Created/modified | Purpose |
+| --- | --- |
+| `backend/src/models/index.js` (new) | User, Vehicle, Trip, ExpenseBatch, VoiceSession, DemoWorkspace, AuthSession and required-index initialization |
+| `backend/src/services/demoAuth.js` (new) | Opaque-token authentication, scoped role switching, idempotent workspace seeding |
+| `backend/src/services/expenses.js` (new) | Authorized atomic batch executor, payload validation/hash/idempotency, summaries/history/queries/IST filters |
+| `backend/src/services/financialVoice.js` (new) | Durable session adapter, revision CAS, confirmation intent, request replay, leases and commit recovery |
+| `backend/src/routes/financial.js`, `backend/src/utils/http.js` (new) | Strict authenticated routes and safe validation/error helpers |
+| `backend/src/app.js`, `backend/src/server.js`, `backend/src/middleware/errorHandler.js` | Wire routes, ensure indexes before listening, generic DB errors/stale-state metadata; rate limiter bypass only in NODE_ENV=test |
+| `backend/src/voice/{conversationEngine.js,providers/rulesProvider.js,providers/providerRouter.js,schemas/intentSchema.js}` | Cancellation vocabulary, concise confirmations/corrections, pending-breakdown intent and advance-query filter; diagnostics remain unsaved |
+| `backend/tests/financial.integration.test.js` (new) | 20 real isolated MongoDB financial/auth/concurrency/recovery cases |
+| `backend/tests/voiceM2.test.js` (new) | 14 cancellation, correction, spoken breakdown and IST-boundary regressions |
+| `backend/scripts/run-integration.mjs` (new), `backend/package.json` | Explicit integration command with a dedicated real DB URI |
+| `docker-compose.integration.yml` (new) | Dedicated MongoDB 7 test service, own retained volume, loopback port 27018 |
+| `frontend/src/pages/ExpenseDiagnostic.jsx` (new) | Minimal driver/owner financial verification, pending preview, persisted ledger, real mic controls, text fallback and Hindi voice selector |
+| `frontend/src/App.jsx`, `frontend/src/pages/LandingPage.jsx` | Add diagnostic route/link |
+| `frontend/src/hooks/{useVoiceSession.js,useSpeechSynthesis.js}`, `frontend/src/providers/browserSpeechProvider.js`, `frontend/src/utils/speechSupport.js` | Auth/recovery/reset, safe stale-draft refresh, late-response suppression, voice selection, voice updates/interruption handling, rate 0.9 |
+| `frontend/tests/speech.test.jsx` | Preserve seven tests; add five auth/recovery/stale-preview/voice-selection/late-audio tests |
+| `scripts/verify-m2-api.mjs` (new) | Actual Nginx/API hero, isolation, owner match, complex fixture, restart/replay/draft check |
+| `docs/API_SPEC.md`, `docs/TESTING.md`, `docs/walkthrough.md` | Record additive contracts, reproducible checks and M2 evidence |
+
+Existing dependency versions and lockfiles were inspected. Non-force `npm audit fix` found no applicable compatible changes; neither lockfile required modification. No major upgrade/override was introduced.
+
+## 2. Models, indexes and authentication
+
+Every financial document has a required workspace ID. ExpenseBatch embeds 1–20 uniquely identified items with canonical categories, positive safe integer paise, description limit 200, server-computed total, trip/driver/owner/session IDs, stable commitId, payload hash, voice source, NLP provider, confirmedAt and timestamps. Single-item maximum remains 100,000,000 paise. The model recalculates the total before validation; the service independently validates with Zod and recalculates it again. No public client total is trusted.
+
+Required indexes:
+
+- ExpenseBatch **unique `{workspaceId:1,commitId:1}`**, named `workspace_commit_unique`; history `{workspaceId,tripId,confirmedAt:-1,_id:-1}`.
+- User unique `{workspaceId,role}`; Trip indexes for assigned-driver active lookup and owner lookup.
+- AuthSession unique tokenHash and TTL expiresAt.
+- VoiceSession string UUID primary ID, scoped driver/expiry index, TTL purgeAt. The request ledger is bounded to 100 responses and pending items to 20.
+
+`ensureFinancialIndexes()` creates the declared indexes and verifies the financial unique index. Server startup awaits this before listening; financial execution also awaits readiness. It never drops/synchronizes away existing indexes or deletes records. A real duplicate-key integration test verifies MongoDB enforces the commit index.
+
+New workspaces preallocate linked owner/driver/vehicle/trip IDs, then initialize them with `$setOnInsert`; retrying initialization does not reset advances or expenses. Seed: synthetic driver/owner, `DEMO-TRUCK-01`, Delhi→Jaipur trip, 1500000 paise advance, no expenses. Startup does not globally seed/share an account.
+
+Tokens are 32 cryptographically random bytes encoded base64url. Only SHA-256 token hashes are stored in MongoDB. Server checks expiration, workspace readiness, linked user and role on every protected request; tokens expire in 24 hours. Role switching uses the current authorized workspace's linked identities. Unknown/client-supplied user/workspace fields are rejected. An invalid supplied bearer token never falls back to making an authorized workspace switch.
+
+This is demo capability authentication, not production identity: anyone can create an isolated workspace, and anyone holding its token can switch between its two demo identities. SessionStorage retains the token only in that browser tab; it is not an HttpOnly-cookie production login. Do not use real personal data. No token/API key is included in logs, URLs or tracked files.
+
+## 3. Durable conversation and financial recovery
+
+The financial adapter reuses M1 parsing/state transitions on a cloned draft. It handles durable financial execution outside the in-memory engine so no batch can be inserted before MongoDB CAS accepts confirmation. M1 diagnostic routes still have no financial executor and retain truthful `persistenceSkipped` behavior.
+
+For ordinary turns, the adapter reads an owned session, checks expiry/replay/input fingerprint/revision, runs the existing engine, then atomically updates the document only if its revision is unchanged and it is not committing. This atomically stores the new draft, next revision and original response in a bounded replay ledger. Reusing an ID with different transcript/language/revision returns 409. Replaying an accepted input returns the original response rather than rerunning its mutation. Financial clients use returned revisions; they must not assume increments of exactly one.
+
+For explicit confirmation:
+
+1. Validate the owned driver, assigned active trip, complete draft, item IDs/categories/paise and stable payload.
+2. CAS the session to **committing**, increment revision, and record the original request fingerprint, immutable confirmed draft/commit ID, provider, confirmation timestamp and 30-second recovery lease. Remove purgeAt while unresolved.
+3. Execute one atomic ExpenseBatch insertion. The workspace/commit unique index prevents duplicates; an existing batch must match the authorized identity/trip and canonical payload hash.
+4. Only after an acknowledged insert or matching persisted-batch recovery, CAS to completed, clear the pending draft/clarification, store the real batch ID, increment revision and append the original success response.
+
+Crash before step 3: original-request retry or session recovery checks for an existing batch; after the lease expires, it can finish the already recorded confirmation. Crash after step 3/before step 4: recovery finds the real batch by stable ID and completes the session without another insertion. Client loses response: durable replay returns the same saved ID. Concurrent confirmations: one revision CAS wins; others receive replay/409; MongoDB's unique index is the final duplication safeguard. No replica set or multi-document transaction is required.
+
+A definite write rejection (validation/document rejection) preserves the draft and commit ID and returns a clear unsaved response. An ambiguous network/write-concern failure keeps the confirmed payload immutable in committing and returns 503; a missing read is not treated as proof a delayed insert cannot happen. Original-request retry or explicit recovery resolves it. An unrelated cancellation/query/new turn returns 409 while committing and cannot trigger a financial write. A confirmed in-flight operation cannot be retroactively cancelled.
+
+Pending sessions expire after 15 idle minutes. Non-committing sessions/replay responses are eligible for TTL cleanup a day later; committing sessions are retained until resolved. Financial batches persist independently. Recovery is request-driven, without a background worker. The in-process queue remains for M1 but is not the financial concurrency control.
+
+## 4. Endpoints and queries
+
+Implemented: `POST /auth/demo`, `GET /auth/me`; `GET /trips/active`, `/trips/:id`, `/trips/:id/expenses`, `/trips/:id/summary`; `POST /voice/sessions`, `GET /voice/sessions/:id`, `POST /voice/sessions/:id/turn`, `DELETE /voice/sessions/:id`; `GET /owner/dashboard`, `/owner/trips`. All are under `/api/v1`.
+
+No public expense-write shortcut exists. Voice session creation/turn/recovery/cancellation are driver-only. Owners read authorized trip ledger/summary/dashboard and can switch through their workspace's demo identities. Cross-workspace IDs return 404. Date/category filters and bounded history pagination are documented in API_SPEC.
+
+Totals/category counts derive only from persisted batches; pending/cancelled drafts never count. Balance = advance − confirmed expenses, including a legitimate negative overspend. Timestamps are UTC; inclusive calendar from/to and today queries use Asia/Kolkata boundaries. Last-expense queries select the last item of the newest confirmed batch. QUERY_EXPENSES, QUERY_BALANCE/advance and QUERY_LAST_EXPENSE speak server-computed Hindi responses. Read-only turns preserve pending drafts.
+
+## 5. Cancellation, batch lifecycle and speech changes
+
+The exact failed microphone transcript was not supplied; it was requested separately. Source inspection found that the M1 matcher omitted `रहने दो`, `जाने दो`, `नहीं सेव मत करो`, `rehne do`, `jane do`, and `don't save`. Existing supported alternatives were retained. All eleven requested phrases now have intent/state regressions: clear draft and total, cancel, renew the commit ID, reject stale confirmation, then start a clean expense. `नहीं डीजल 4200 था` remains a correction.
+
+Unconfirmed additions extend the pending batch; corrections change its intended item. An actual successful save clears it. New additions get a fresh stable commit ID and exclude every saved/cancelled item. A failed write keeps the draft. M1 diagnostic confirmation remains explicitly unsaved and therefore retains its unconfirmed draft by design.
+
+Up to three pending expenses receive full breakdown/total. Larger additions announce the newly added item(s), pending count and total. `पूरा लंबित हिसाब` / `full breakdown` reads the complete list without saving; the UI always shows every pending item. Corrections announce the corrected item and revised total.
+
+Hindi playback now selects a matching hi-IN voice, offers an explicit voice selector on M2 diagnostics, refreshes voices when the browser list changes, uses rate 0.9, removes grouping commas only in the spoken number text, and reports audio failure/interruption with visible text fallback. Stopped/replaced utterance callbacks cannot finish a newer utterance, and responses arriving after leaving a view cannot play audio. STT-before-TTS guards remain. These are implementation/test results, **not proof Hindi pronunciation or real playback quality is resolved**. No paid provider was added.
+
+## 6. Actual test and build results
+
+| Working directory | Command | Observed result |
+| --- | --- | --- |
+| project root | `docker-compose -p chalaksaathi-m2tests -f docker-compose.integration.yml up -d --wait` | Exit 0; separate MongoDB 7 healthy, loopback 27018, own volume |
+| backend | `$env:M2_TEST_MONGODB_URI='mongodb://127.0.0.1:27018'; npm test` | **Exit 0: 113/113**, six files; existing 79 + 14 new voice/date + 20 real MongoDB cases |
+| backend | `npm run test:integration` | **Exit 0: 20/20** on dedicated real MongoDB; no mocks substituted for persistence |
+| frontend | `npm test` | **Exit 0: 12/12**, including all original seven |
+| frontend | `npm run build` | **Exit 0**, Vite 6.4.6, 1,587 modules, JS 298.74 kB (gzip 91.77 kB), local build 3.25 s |
+| project root | `rg --files backend/src -g '*.js'` with `node --check` for every returned JS file | Exit 0; includes actual server entry point |
+| project root | `git diff --check` | Exit 0, no whitespace errors |
+
+Critical integration uses a new `chalaksaathi_m2_test_<uuid>` database for each run on the dedicated service. Synthetic databases are retained for inspection; no test drops a DB, deletes main records or removes a volume. Tests include real inserts/unique index, atomic multi-item batch, decimals/paise, corrected amounts, cancelled/pending exclusion, overspend/category totals, IST dates/last expense, auth/token expiry/roles/tenant isolation, unassigned/inactive trips, no write shortcut, stable IDs/conflicting payloads, replay/conflicting request IDs/stale/concurrent confirmation, deterministic rules mode, DB rejection/ambiguous network behavior, both insertion crash windows, session reconnect and idempotent seed. Error-window tests inject failures around real MongoDB operations; successful persistence and recovery assertions read the real DB.
+
+During development the first integration harness spread a Supertest response and lost its non-enumerable `body` property, causing 12 harness failures; corrected the helper and reran all cases. Server entry-point syntax checking also caught a duplicated import during editing; corrected it before any M2 image startup. Final passing results above supersede intermediate failures.
+
+## 7. Hero, duplicate and Docker restart evidence
+
+Built a clean current-source snapshot in ignored `.verification/m2-keyless/`, with lockfiles and no `.env`, node_modules, `.git` or existing data. It is a working-tree snapshot rather than a literal clone because this work is uncommitted. Changed only the snapshot's frontend host port to 3002. The independent project `chalaksaathi-m2verify` created its own network and `chalaksaathi-m2verify_mongo-data` volume.
+
+```powershell
+docker-compose -p chalaksaathi-m2verify -f .verification/m2-keyless/docker-compose.yml up -d --build --wait
+node scripts/verify-m2-api.mjs prepare http://localhost:3002
+docker-compose -p chalaksaathi-m2verify -f .verification/m2-keyless/docker-compose.yml restart backend mongo
+node scripts/verify-m2-api.mjs resume http://localhost:3002
+```
+
+All observed commands exited 0. The prepare check through actual Nginx returned:
+
+```json
+{"result":"PASS","heroTotalPaise":475000,"balancePaise":1025000,"heroBatches":1,"ownerMatches":true,"tenantIsolation":true,"complexTotalPaise":365000,"pendingDraftRetainedForRestart":true,"physicalAudioTest":false}
+```
+
+Hero: 1500000 advance, 505000 pending, no batch; correction to 475000, no batch; explicit confirmation inserts one batch with fuel 420000 / maintenance 35000 / food 20000 and an actual MongoDB ID. Replayed confirmation returns that same ID and batch count remains one. Voice balance says 10,250 rupees. Both owner history and summary exactly match driver results. Another driver's/owner's tokens cannot access the hero workspace. Complex actual M0 fixture is saved only in a separate fresh workspace and totals 365000.
+
+After an actual backend **and Mongo container restart**, resume returned PASS: same real saved batch ID and one batch, balance 1025000, original confirmation replay, retained unconfirmed 2500-paise toll draft, and cancellation of that draft without a financial write. The prior Nginx DNS-recovery fix remained effective. Unit/integration tests additionally verify recovery when insertion/session completion is interrupted.
+
+The main stack was rebuilt using `docker-compose up -d --build --wait` with all existing volumes retained, and remains available on port 3000. Root, backend and snapshot `.env` were absent; runtime uses rules mode and no Gemini key. Both image builds use existing lockfiles and `npm ci`; Nginx is the production frontend, not a Vite/Vitest server. Isolated synthetic records/volumes and ignored HTTP verification credentials are retained locally. Never add `.verification/` to Git. Final `nginx -t` passed; runtime reported no Gemini key, and the real unique index was inspected. A 15-minute backend/frontend log scan found no error/unhandled/failed entries. The original `node scripts/verify-m1-api.mjs http://localhost:3000` smoke check also passed after the final rebuild.
+
+After verification, `docker-compose -p chalaksaathi-m2verify -f .verification/m2-keyless/docker-compose.yml stop` and `docker-compose -p chalaksaathi-m2tests -f docker-compose.integration.yml stop` exited 0, stopping only isolated services while retaining every volume/record. The main three-service stack remains running on port 3000 (Mongo healthy). No `down -v`, database drop or main-data cleanup was run.
+
+## 8. Actual Chrome UI verification
+
+Used native Chrome UI automation on Windows because the browser extension host was unavailable. Created a new isolated demo workspace at `http://localhost:3000/diagnostics/expenses`; used typed transcripts with Hindi playback unchecked, **not a simulated microphone test**.
+
+Observed: advance ₹15000; hero pending ₹5050 with zero saved history; correction ₹4750 still zero saved history; Confirm and save produced a real batch ID, completed state, pending ₹0, one persisted batch and balance ₹10250. Added `toll 25`: the preview contained only that new expense while saved balance/history stayed unchanged. Typed `रहने दो`: cancelled state, zero pending, still one batch and balance ₹10250. Switched to Owner view: same workspace, same batch/item amounts and balance. The page detected Microsoft Hemant, Microsoft Kalpana and Google Hindi voices; availability is not playback acceptance.
+
+## 9. Dependency audit findings and safe-fix outcome
+
+Ran `npm audit`, `npm audit --omit=dev`, JSON variants and non-force `npm audit fix` in both apps. Registry responses and local source inspection establish the following; this is a focused dependency assessment, not a complete security audit.
+
+| App/scope | Final findings | Paths and relevance |
+| --- | --- | --- |
+| Frontend all | **8: 5 moderate, 1 high, 2 critical** | Vitest 2.1.9 → @vitest/mocker 2.1.9, tinypool 1.1.1, Vite 5.4.21 → esbuild 0.21.5, vite-node 2.1.9; plus React Router paths below |
+| Frontend `--omit=dev` | **2 moderate** | react-router-dom 6.30.6 → react-router 6.30.6; open redirect on untrusted Link/navigation targets and SSR error hydration advisories |
+| Backend all | **8: 5 moderate, 1 high, 2 critical** | Vitest 2.1.9 → mocker/tinypool/Vite/esbuild/vite-node; nodemon 3.1.14 → minimatch 10.2.6 |
+| Backend `--omit=dev` | **0** | Docker installs production backend dependencies only |
+
+The actual frontend uses `createRoot` and BrowserRouter, without SSR hydration, and all Link/navigation targets are fixed source constants; it does not accept an untrusted redirect destination. Thus those advisory-specific vulnerable input paths are not exercised by the current code, though affected library versions remain bundled. [React Router redirect advisory](https://github.com/advisories/GHSA-wrjc-x8rr-h8h6), [SSR hydration advisory](https://github.com/advisories/GHSA-337j-9hxr-rhxg).
+
+The Vite 6.4.6 build dependency uses esbuild 0.25.12; vulnerable older Vite/esbuild copies come from Vitest. Vitest/mocker/tinypool paths concern development/test execution and server tooling; this app runs `vitest run` without exposing a test UI/server, and those packages are not copied into the final Nginx image. Nodemon/minimatch is development-only; production runs `node src/server.js` and accepts no attacker-controlled watcher patterns. [Minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+
+Non-force `npm audit fix` reported up-to-date dependencies and did not resolve these findings. The registry recommends Vitest 5.1.2 and react-router-dom 7.18.7 (major upgrades); the current minimatch 10.x line has no patched compatible release (the advisory lists 11.0.1). No forced/major upgrade or cross-major override was made without approval. These findings remain unresolved; avoid exposing development/test servers, and review/approve a separate tested dependency-major upgrade. Raw final audit JSON is retained under ignored `.verification/*audit-m2.json` for inspection.
+
+## 10. Remaining limitations and manual checks
+
+- Physical cancellation STT and Hindi TTS are **not newly accepted**. The exact failed transcript was unavailable, so recognition differences/accent/noise cannot be diagnosed from source alone. User's M1 results remain six of eight manual checks passing, cancellation failed and TTS partial until retested.
+- No live Gemini request/key was used. Rules-first deterministic mode passed; model integration retains prior mocked coverage. Vocabulary remains deliberately conservative; incomplete multi-expense phrases ask for separate complete entries rather than guessing.
+- Demo identity and token/role switching are intentionally limited and not production authentication. No passwords/registration, owner invite management, real users or production security claim.
+- Recovery is request-driven with a 30-second lease. During unresolved confirmation, refresh/retry/recover; do not create another expense to duplicate the uncertainty. Financial docs have durable unique IDs; pending/replay/session records have documented expiry and turn bounds.
+- Owner reads cover the demo's one trip (trip listing/dashboard bounded to 100). Final UI, realtime synchronization, trip lifecycle editing and fleet-scale query optimizations are deferred. Owner visibility uses Refresh rather than Socket.IO.
+- Dependency findings above remain; upgrades requiring major changes need separate approval. No claim of zero vulnerabilities is made for the complete repository.
+
+Manual acceptance at `/diagnostics/expenses`:
+
+1. Create **New isolated demo workspace**; verify ₹15000 advance and empty history. Use only when safely parked. Keep this tab for paired driver/owner views; the New isolated demo workspace button always creates a separate workspace.
+2. Enable Speak Hindi response and choose an available Hindi voice. Try Microsoft and Google voices separately; record browser/version/device/voice, speech rate and actual audible results. Text remains the fallback; no paid speech service is used.
+3. Tap Speak (live mic), grant permission yourself, and speak the hero commands. Verify ₹5050 → ₹4750 pending, no saved row until explicit `Haan, save kar do`, then one real batch and ₹10250 balance. Speak `Kitna paisa bacha hai?` and `advance` to hear backend results.
+4. Add a new small expense after saving: only new items may appear pending. Say each supported cancellation phrase in separate pending drafts; verify zero pending, cancelled state, unchanged persisted history/balance. Specifically retest the exact phrase that failed in M1 and record its recognized transcript.
+5. Test a correction such as `नहीं डीजल 4200 था` separately from cancellation. With four pending items, verify concise feedback and say `पूरा लंबित हिसाब`; the full list must remain visible and no write occurs until confirmation.
+6. Switch Owner view in the same workspace and refresh: history, item amounts and balance must match. Switch Driver again or reload: the session can be recovered from MongoDB using Recover session.
+7. Test permission denial, no speech, interruption/Stop audio, missing Hindi voice, network loss, rapid repeated taps and a stale draft from a second client. After a stale revision, the changed draft must be displayed before reconfirming.
+8. Recheck M0 `/diagnostics/speech` and M1 `/diagnostics/voice-engine`; M1 confirmation must still state that financial saving is disabled. Android, noisy microphone tests and 320/360/390/412px manual checks remain unperformed.
+
+## 11. M2 acceptance status
+
+| Criterion | Status |
+| --- | --- |
+| M0/M1 tests and diagnostics preserved | PASS: 79 backend and seven frontend baseline tests retained |
+| Models, bounded paise validation and unique commit index before financial writes | PASS with real MongoDB index/insert tests |
+| Isolated demo workspaces, token hashes/expiry and server-side roles | PASS |
+| Idempotent synthetic seed without overwriting expenses | PASS |
+| Explicit confirmation → one atomic batch, actual saved ID | PASS |
+| Revision CAS, durable replay/conflict checks, concurrent confirmation | PASS |
+| Failed-write draft preservation, both crash windows, uncertain outcome recovery | PASS in real-DB tests with injected failure boundaries |
+| Saved/cancelled entries excluded from future pending confirmations | PASS in tests and typed UI |
+| Queries, overspend, category totals, IST date filters and owner consistency | PASS |
+| Keyless Docker, Nginx, backend/Mongo restart and persistent records/drafts | PASS |
+| Minimal financial verification interface | PASS in production build and typed Chrome workflow |
+| Eleven cancellation phrases recognized/clear/invalidate without write | PASS automated; physical STT retest pending |
+| Physical Hindi TTS quality/cancellation acceptance | MANUAL RETEST REQUIRED; no fabricated audio result |
+| Dependency investigation and compatible fixes | COMPLETE assessment; no compatible fixes available, listed major upgrades deferred |
+
+**M2 stops here. Await user review and approval before M3.**
+
+---
+
 # ChalakSaathi — M1 handover and verification
 
 Verified November 28, 2026 (IST). **M1 implementation and automated checks complete; fresh physical microphone/Hindi playback acceptance remains manual. M2 has not started.** The original M0 walkthrough is retained below as historical evidence.

@@ -10,20 +10,25 @@ export function useSpeechSynthesis() {
   const [hindiVoices, setHindiVoices] = useState([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [ttsWarning, setTtsWarning] = useState(null);
+  const [preferredVoiceName, setPreferredVoiceName] = useState('');
 
   useEffect(() => {
     if (!supported) return;
     let mounted = true;
 
-    browserSpeechProvider.loadVoices().then((loaded) => {
+    const updateVoices = (loaded) => {
       if (!mounted) return;
       setVoices(loaded);
       const hi = browserSpeechProvider.filterHindiVoices(loaded);
       setHindiVoices(hi);
-    });
+    };
+    browserSpeechProvider.loadVoices().then(updateVoices);
+    const refresh = () => updateVoices(window.speechSynthesis.getVoices());
+    window.speechSynthesis.addEventListener('voiceschanged', refresh);
 
     return () => {
       mounted = false;
+      window.speechSynthesis.removeEventListener('voiceschanged', refresh);
       browserSpeechProvider.stopSpeaking();
     };
   }, [supported]);
@@ -32,13 +37,15 @@ export function useSpeechSynthesis() {
     setTtsWarning(null);
     const res = browserSpeechProvider.speak(text, {
       language,
-      hindiVoices,
+      hindiVoices: preferredVoiceName ? [...hindiVoices.filter(v => v.name === preferredVoiceName), ...hindiVoices.filter(v => v.name !== preferredVoiceName)] : hindiVoices,
+      preferredVoiceName,
       onStart: () => setIsSpeaking(true),
       onEnd: () => {
         setIsSpeaking(false);
         onComplete?.();
       },
       onError: () => {
+        setTtsWarning('Hindi audio was interrupted or failed. The full text response remains visible.');
         setIsSpeaking(false);
         onComplete?.();
       },
@@ -53,7 +60,7 @@ export function useSpeechSynthesis() {
     }
 
     return res;
-  }, [hindiVoices]);
+  }, [hindiVoices, preferredVoiceName]);
 
   const stop = useCallback(() => {
     browserSpeechProvider.stopSpeaking();
@@ -67,6 +74,8 @@ export function useSpeechSynthesis() {
     hasHindiVoice: hindiVoices.length > 0,
     isSpeaking,
     ttsWarning,
+    preferredVoiceName,
+    setPreferredVoiceName,
     speak,
     stop,
   };

@@ -29,6 +29,7 @@ export default function LandingPage() {
             Record fuel, tolls, food and repairs by speaking — in Hindi or English.
           </p>
 
+          <Link to="/diagnostics/expenses" className="btn-primary">Expense verification (M2)</Link>
           {/* Speech & Voice Engine diagnostic CTAs */}
           <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link

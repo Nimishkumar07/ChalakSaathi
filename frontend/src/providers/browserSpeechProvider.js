@@ -11,6 +11,8 @@ import {
  * Browser Speech Provider — wraps Web Speech API behind a clean interface.
  * Does not store or record raw audio.
  */
+let activeUtterance = null;
+
 export const browserSpeechProvider = {
   isSTTSupported,
   isTTSSupported,
@@ -30,7 +32,7 @@ export const browserSpeechProvider = {
     return recognition;
   },
 
-  speak(text, { language = 'hi-IN', hindiVoices = [], onStart, onEnd, onError } = {}) {
+  speak(text, { language = 'hi-IN', hindiVoices = [], preferredVoiceName = '', onStart, onEnd, onError } = {}) {
     if (!isTTSSupported() || !text?.trim()) {
       onEnd?.();
       return { spoken: false, reason: 'TTS_UNSUPPORTED' };
@@ -42,25 +44,30 @@ export const browserSpeechProvider = {
       return { spoken: false, reason: 'HINDI_VOICE_UNAVAILABLE' };
     }
 
+    activeUtterance = null;
     window.speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(text.replace(/(\d),(?=\d)/g, '$1'));
+    utterance.rate = 0.9;
+    activeUtterance = utterance;
     if (language.startsWith('hi') && hindiVoices.length > 0) {
-      utterance.voice = hindiVoices[0];
-      utterance.lang = hindiVoices[0].lang;
+      const selected = hindiVoices.find(v => v.name === preferredVoiceName) || hindiVoices.find(v => v.lang.toLowerCase().replace('_', '-') === 'hi-in') || hindiVoices[0];
+      utterance.voice = selected;
+      utterance.lang = selected.lang;
     } else {
       utterance.lang = language;
     }
 
-    utterance.onstart = () => onStart?.();
-    utterance.onend = () => onEnd?.();
-    utterance.onerror = (e) => onError?.(e);
+    utterance.onstart = () => { if (activeUtterance === utterance) onStart?.(); };
+    utterance.onend = () => { if (activeUtterance === utterance) { activeUtterance = null; onEnd?.(); } };
+    utterance.onerror = (e) => { if (activeUtterance === utterance) { activeUtterance = null; onError?.(e); } };
 
     window.speechSynthesis.speak(utterance);
     return { spoken: true, reason: null };
   },
 
   stopSpeaking() {
+    activeUtterance = null;
     if (isTTSSupported()) {
       window.speechSynthesis.cancel();
     }
