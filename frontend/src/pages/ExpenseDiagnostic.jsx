@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useVoiceSession } from '../hooks/useVoiceSession.js';
+import { saveDemoAuth } from '../services/demoApi.js';
 
 const AUTH_KEY = 'chalaksaathi-m2-demo';
 const rupees = paise => (paise / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
@@ -84,7 +85,7 @@ export default function ExpenseDiagnostic() {
     setBusy(true); setError('');
     try {
       const next = await api(fresh ? null : auth, '/auth/demo', { method: 'POST', body: JSON.stringify({ role }) });
-      sessionStorage.setItem(AUTH_KEY, JSON.stringify(next)); setAuth(next); setSummary(null); setHistory(null); setPage(1);
+      saveDemoAuth(next); setAuth(next); setSummary(null); setHistory(null); setPage(1);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
   return <main className="min-h-screen bg-off-white text-navy p-4">

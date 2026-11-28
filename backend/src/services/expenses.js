@@ -85,7 +85,7 @@ export async function financialSummary(auth, tripId, raw = {}) {
   let totalPaise = 0; let expenseCount = 0;
   for (const row of result) { categoryTotals[row._id] = row.totalPaise; totalPaise += row.totalPaise; expenseCount += row.count; }
   if (!Number.isSafeInteger(totalPaise)) throw fail(503, 'TOTAL_OUT_OF_RANGE', 'Financial total exceeds supported integer range.');
-  return { trip, advancePaise: trip.advancePaise, totalPaise, balancePaise: trip.advancePaise - totalPaise, expenseCount, categoryTotals };
+  return { trip, advancePaise: trip.advancePaise, totalPaise, balancePaise: trip.advancePaise - totalPaise, expenseCount, categoryTotals, settlement: { direction: trip.advancePaise > totalPaise ? 'driver_returns' : trip.advancePaise < totalPaise ? 'owner_reimburses' : 'balanced', amountPaise: Math.abs(trip.advancePaise - totalPaise) } };
 }
 export async function expenseHistory(auth, tripId, raw = {}) {
   const trip = await authorizedTrip(auth, tripId); const f = filters(raw);

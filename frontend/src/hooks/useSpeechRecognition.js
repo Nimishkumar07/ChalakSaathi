@@ -14,6 +14,8 @@ export function useSpeechRecognition({
 } = {}) {
   const [supported] = useState(() => browserSpeechProvider.isSTTSupported());
   const [isListening, setIsListening] = useState(false);
+  const [isRequesting, setIsRequesting] = useState(false);
+  const [errorCode, setErrorCode] = useState(null);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [finalTranscript, setFinalTranscript] = useState('');
   const [confidence, setConfidence] = useState(null);
@@ -48,10 +50,12 @@ export function useSpeechRecognition({
       recognitionRef.current = null;
     }
     setIsListening(false);
+    setIsRequesting(false);
   }, [clearTimer]);
 
   const startListening = useCallback(() => {
     if (!supported) {
+      setErrorCode('unsupported');
       setError('Speech recognition is not supported in this browser. Use Google Chrome.');
       return false;
     }
@@ -69,6 +73,8 @@ export function useSpeechRecognition({
 
     clearTimer();
     setError(null);
+    setErrorCode(null);
+    setIsRequesting(true);
     setInterimTranscript('');
     lastSubmittedRef.current = '';
 
@@ -79,14 +85,17 @@ export function useSpeechRecognition({
     });
 
     if (!recognition) {
+      setIsRequesting(false);
       setError('Could not initialize browser speech recognition.');
       return false;
     }
 
     recognition.onstart = () => {
+      setIsRequesting(false);
       setIsListening(true);
       clearTimer();
       timeoutRef.current = setTimeout(() => {
+        setErrorCode('no-speech');
         setError('Speech timeout — no speech completed in time. Tap mic to try again.');
         stopListening();
       }, timeoutMs);
@@ -125,6 +134,8 @@ export function useSpeechRecognition({
 
     recognition.onerror = (event) => {
       clearTimer();
+      setIsRequesting(false);
+      setErrorCode(event.error);
       if (event.error === 'aborted') {
         setIsListening(false);
         return;
@@ -135,6 +146,7 @@ export function useSpeechRecognition({
 
     recognition.onend = () => {
       clearTimer();
+      setIsRequesting(false);
       setIsListening(false);
       recognitionRef.current = null;
     };
@@ -145,6 +157,8 @@ export function useSpeechRecognition({
       recognition.start();
       return true;
     } catch (err) {
+      setIsRequesting(false);
+      setErrorCode('start-failed');
       setError(`Failed to start microphone: ${err.message}`);
       setIsListening(false);
       return false;
@@ -177,6 +191,8 @@ export function useSpeechRecognition({
   return {
     supported,
     isListening,
+    isRequesting,
+    errorCode,
     interimTranscript,
     finalTranscript,
     confidence,

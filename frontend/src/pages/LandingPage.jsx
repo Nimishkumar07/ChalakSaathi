@@ -1,149 +1,24 @@
-import { Link } from 'react-router-dom';
-import { Mic, TruckIcon, BarChart3, ArrowRight, Volume2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, ArrowUpRight, Mic, Check, ReceiptText, Truck, ShieldCheck, Fuel, Utensils, Route } from 'lucide-react';
+import { useDemo, usePreferences } from '../context/ProductContext.jsx';
+import { Brand, ErrorState } from '../components/ProductUI.jsx';
 
 export default function LandingPage() {
-  return (
-    <div className="min-h-screen flex flex-col">
-      {/* Hero */}
-      <section className="bg-navy text-off-white flex-1 flex flex-col items-center justify-center px-6 py-20 text-center">
-        <div className="max-w-2xl mx-auto">
-          {/* Logo / Brand */}
-          <div className="mb-6">
-            <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-amber/15 mb-4">
-              <TruckIcon className="w-10 h-10 text-amber" />
-            </div>
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight">
-              Chalak<span className="text-amber">Saathi</span>
-            </h1>
-            <p className="mt-2 text-lg text-amber font-medium">
-              हर सफ़र का साथी
-            </p>
-          </div>
-
-          {/* Tagline */}
-          <p className="text-xl sm:text-2xl font-semibold text-off-white/90 mb-3">
-            Speak. Track. Settle.
-          </p>
-          <p className="text-base sm:text-lg text-slate-muted max-w-lg mx-auto leading-relaxed">
-            Voice-first expense tracking for truck drivers and fleet owners.
-            Record fuel, tolls, food and repairs by speaking — in Hindi or English.
-          </p>
-
-          <Link to="/diagnostics/expenses" className="btn-primary">Expense verification (M2)</Link>
-          {/* Speech & Voice Engine diagnostic CTAs */}
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              to="/diagnostics/speech"
-              className="inline-flex items-center gap-2 bg-amber hover:bg-amber-dark text-navy font-semibold
-                         px-6 py-3.5 rounded-2xl text-base transition-colors duration-200 shadow-lg shadow-amber/20"
-            >
-              <Volume2 className="w-5 h-5" />
-              Speech Diagnostic (M0)
-              <ArrowRight className="w-5 h-5" />
-            </Link>
-            <Link
-              to="/diagnostics/voice-engine"
-              className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-off-white font-semibold
-                         px-6 py-3.5 rounded-2xl text-base transition-colors duration-200 border border-white/15"
-            >
-              <Mic className="w-5 h-5 text-amber" />
-              Voice Engine Diagnostic (M1)
-              <ArrowRight className="w-5 h-5" />
-            </Link>
-          </div>
-          <p className="mt-3 text-sm text-slate-muted">
-            Verify browser Hindi STT/TTS and test the M1 voice intelligence engine
-          </p>
-        </div>
-      </section>
-
-      {/* Feature preview cards */}
-      <section className="bg-off-white px-6 py-16">
-        <div className="max-w-4xl mx-auto">
-          <h2 className="text-2xl font-bold text-navy text-center mb-10">
-            How it works
-          </h2>
-          <div className="grid sm:grid-cols-3 gap-6">
-            <FeatureCard
-              icon={<Mic className="w-7 h-7 text-amber" />}
-              title="Speak"
-              description="Record expenses with your voice in Hindi or English while safely parked."
-            />
-            <FeatureCard
-              icon={<TruckIcon className="w-7 h-7 text-amber" />}
-              title="Track"
-              description="See fuel, tolls, food and repair costs against your trip advance in real time."
-            />
-            <FeatureCard
-              icon={<BarChart3 className="w-7 h-7 text-amber" />}
-              title="Settle"
-              description="Fleet owners see the same records instantly — settle trips without disputes."
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Demo entry (placeholder for future milestones) */}
-      <section className="bg-navy/5 px-6 py-14 border-t border-navy/10">
-        <div className="max-w-md mx-auto text-center">
-          <h3 className="text-lg font-semibold text-navy mb-6">
-            Try the demo
-          </h3>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <DemoButton
-              label="🚛 Driver Demo"
-              sublabel="Coming in M2"
-              disabled
-            />
-            <DemoButton
-              label="📊 Owner Demo"
-              sublabel="Coming in M4"
-              disabled
-            />
-          </div>
-          <p className="mt-4 text-xs text-slate-muted">
-            Demo mode — no signup required. All data is isolated and temporary.
-          </p>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="bg-navy text-slate-muted text-center py-6 text-sm">
-        <p>
-          ChalakSaathi — Scaler × Wispr Hackathon 2026
-        </p>
-        <p className="mt-1 text-xs">
-          React 19 · Tailwind v4 · Express · MongoDB
-        </p>
-      </footer>
-    </div>
-  );
-}
-
-function FeatureCard({ icon, title, description }) {
-  return (
-    <div className="bg-white rounded-xl p-6 shadow-sm border border-navy/5 text-center">
-      <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-amber/10 mb-4">
-        {icon}
-      </div>
-      <h3 className="text-lg font-semibold text-navy mb-2">{title}</h3>
-      <p className="text-sm text-slate-muted leading-relaxed">{description}</p>
-    </div>
-  );
-}
-
-function DemoButton({ label, sublabel, disabled }) {
-  return (
-    <button
-      disabled={disabled}
-      className="flex-1 px-6 py-3 rounded-xl font-medium transition-colors duration-200
-                 disabled:opacity-50 disabled:cursor-not-allowed
-                 bg-white border border-navy/15 text-navy hover:bg-navy/5"
-    >
-      <span className="block text-base">{label}</span>
-      {sublabel && (
-        <span className="block text-xs text-slate-muted mt-0.5">{sublabel}</span>
-      )}
-    </button>
-  );
+  const { auth, enter, busy, error } = useDemo(); const { t, preferences, setPreferences } = usePreferences(); const navigate = useNavigate();
+  async function open(role, fresh = !auth) { if (await enter(role, { fresh })) navigate(role === 'driver' ? '/driver' : '/owner'); }
+  const hi = preferences.uiLanguage === 'hi';
+  return <div className="landing-page"><a className="skip-link" href="#landing-main">Skip to content</a>
+    <header className="landing-header"><Brand /><button className="language-button" onClick={() => setPreferences(p => ({ ...p, uiLanguage: hi ? 'en' : 'hi' }))}>{hi ? 'English' : 'हिन्दी'}</button></header>
+    <main id="landing-main"><section className="landing-hero"><div className="hero-copy"><p className="landing-kicker"><span /> MADE FOR THE ROAD. BUILT AROUND YOUR VOICE.</p>
+      <h1>{hi ? <>रास्ते के खर्च,<br />अब <em>बोलकर</em> लिखें।</> : <>Your trip expenses.<br /><em>In your own voice.</em></>}</h1>
+      <p className="hero-description">{hi ? 'डीजल हो या ढाबे का खाना। खर्च बोलें, हिसाब जाँचें और अपनी पुष्टि से सेव करें।' : 'Fuel, tolls, food or repairs. Say the expense, review the list and confirm before it is saved.'}</p>
+      <p className="judge-description">Voice-first expense tracking for Indian truck drivers and small fleets. One shared ledger, from trip advance to remaining balance.</p>
+      <div className="hero-actions"><button className="button primary" disabled={busy} onClick={() => open('driver')}><Truck size={23} aria-hidden="true" /><span>{auth ? t('continueDriver') : t('startDriver')}<small>{auth ? 'Continue your workspace' : 'Start Driver Demo · new workspace'}</small></span><ArrowRight size={22} aria-hidden="true" /></button><button className="button landing-secondary" disabled={busy} onClick={() => open('owner')}>{t('startOwner')}<ArrowUpRight size={20} aria-hidden="true" /></button>{auth && <button className="button landing-secondary" disabled={busy} onClick={() => open('driver', true)}>{t('newDemo')}</button>}</div>
+      <p className="demo-disclosure"><ShieldCheck size={18} aria-hidden="true" />{auth ? (hi ? 'आपका मौजूदा डेमो और उसका हिसाब बना रहेगा।' : 'Continue the same authorized workspace and ledger.') : (hi ? 'बिना साइनअप। हर नया डेमो एक अलग कार्यक्षेत्र बनाता है।' : 'No signup. Each new demo creates an isolated workspace.')}</p>
+      {error && <ErrorState error={error} />}
+    </div><div className="hero-preview" aria-label="Illustrative product preview without financial values"><div className="road-caption"><Route size={20} aria-hidden="true" /><span>हर सफ़र का साथी</span><span className="road-mile">01 / आवाज़ से हिसाब</span></div><div className="preview-phone"><div className="preview-top"><span>Chalak<span>Saathi</span></span><Truck size={22} aria-hidden="true" /></div><p className="preview-label">INTERFACE PREVIEW · उदाहरण</p><p className="preview-title">खर्च बोलें। हिसाब देखें।</p><div className="preview-mic"><Mic size={40} aria-hidden="true" /></div><div className="preview-receipt"><span>हर खर्च, साफ़ हिसाब</span><div><Fuel size={19} aria-hidden="true" />डीजल / ईंधन<Check size={17} aria-hidden="true" /></div><div><Utensils size={19} aria-hidden="true" />खाना<Check size={17} aria-hidden="true" /></div><div><Route size={19} aria-hidden="true" />टोल<Check size={17} aria-hidden="true" /></div><p>सेव करने से पहले आपकी पुष्टि</p></div><p className="preview-note">Illustration only · no live microphone or saved data</p></div><div className="road-stripe" aria-hidden="true" /></div></section>
+    <section className="how-section"><div className="how-intro"><p className="landing-kicker">SPEAK. CONFIRM. TRACK.</p><h2>{hi ? 'खर्च याद रखने से बेहतर है, उसे बोलकर लिख लेना।' : 'Less remembering. A clearer trip ledger.'}</h2><p>{hi ? 'रास्ते के छोटे खर्च भूल सकते हैं। साथी में उन्हें उसी समय दर्ज करें जब गाड़ी सुरक्षित खड़ी हो — और मालिक के साथ वही हिसाब देखें।' : 'Small cash expenses are easy to forget. Record them while safely parked, then review the same saved records with your fleet owner.'}</p></div><ol className="steps-list">{[[Mic, '01', hi ? 'बोलें' : 'Speak', hi ? 'अपनी हिन्दी या Hinglish में खर्च बताएं। लिखने का विकल्प भी है।' : 'Use Hindi or Hinglish. A text option is always available.'], [Check, '02', hi ? 'जाँचें और पुष्टि करें' : 'Review and confirm', hi ? 'हर रकम देखें, गलती सुधारें। आपकी हाँ के बाद ही सेव होगा।' : 'Check every amount and correct mistakes. Saving requires your confirmation.'], [ReceiptText, '03', hi ? 'हिसाब देखें' : 'Track your trip', hi ? 'सेव हुए खर्च, ट्रिप एडवांस और बाकी रकम एक जगह।' : 'See saved expenses, your trip advance and the remaining balance.']].map(([Icon, number, title, description]) => <li key={number}><span className="step-number">{number}</span><Icon size={26} aria-hidden="true" /><div><h3>{title}</h3><p>{description}</p></div></li>)}</ol></section>
+    <div className="landing-safety"><ShieldCheck size={23} aria-hidden="true" /><p>{t('parked')}<span>Voice input does not make phone use safe while driving.</span></p></div></main>
+    <footer className="landing-footer"><div><Brand compact /><p>Scaler × Wispr Hackathon 2026</p></div><nav aria-label="Diagnostic pages"><Link to="/diagnostics/speech">Speech check · M0</Link><Link to="/diagnostics/voice-engine">Voice engine · M1</Link><Link to="/diagnostics/expenses">Financial verification · M2</Link></nav></footer>
+  </div>;
 }

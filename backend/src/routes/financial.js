@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, createDemo, requireRole } from '../services/demoAuth.js';
-import { Trip } from '../models/index.js';
+import { Trip, Vehicle, User, ExpenseBatch } from '../models/index.js';
 import { authorizedTrip, tripScope, financialSummary, expenseHistory } from '../services/expenses.js';
 import { createFinancialSession, getFinancialSession, financialTurn, sessionView } from '../services/financialVoice.js';
 import { parse, asyncRoute, fail } from '../utils/http.js';
@@ -18,9 +18,14 @@ router.get('/auth/me', (req, res) => res.json({ success: true, workspaceId: req.
 router.get('/trips/active', asyncRoute(async (req, res) => {
   const trip = await Trip.findOne({ ...tripScope(req.auth), status: 'active' }).sort({ startedAt: -1 }).lean();
   if (!trip) throw fail(404, 'NOT_FOUND', 'No active trip.');
-  res.json({ success: true, trip });
+  const vehicle = await Vehicle.findOne({ _id: trip.vehicleId, workspaceId: req.auth.workspaceId }).select('registrationNumber').lean();
+  res.json({ success: true, trip, vehicle: vehicle ? { id: vehicle._id, registrationNumber: vehicle.registrationNumber } : null });
 }));
-router.get('/trips/:id', asyncRoute(async (req, res) => res.json({ success: true, trip: await authorizedTrip(req.auth, req.params.id) })));
+router.get('/trips/:id', asyncRoute(async (req, res) => {
+  const trip = await authorizedTrip(req.auth, req.params.id);
+  const vehicle = await Vehicle.findOne({ _id: trip.vehicleId, workspaceId: req.auth.workspaceId }).select('registrationNumber').lean();
+  res.json({ success: true, trip, vehicle: vehicle ? { id: vehicle._id, registrationNumber: vehicle.registrationNumber } : null });
+}));
 router.get('/trips/:id/summary', asyncRoute(async (req, res) => res.json({ success: true, ...await financialSummary(req.auth, req.params.id, req.query) })));
 router.get('/trips/:id/expenses', asyncRoute(async (req, res) => res.json({ success: true, ...await expenseHistory(req.auth, req.params.id, req.query) })));
 router.post('/voice/sessions', asyncRoute(async (req, res) => {
@@ -41,13 +46,22 @@ router.get('/owner/trips', asyncRoute(async (req, res) => {
 router.get('/owner/dashboard', asyncRoute(async (req, res) => {
   requireRole(req.auth, 'owner');
   const trips = await Trip.find(tripScope(req.auth)).sort({ startedAt: -1 }).limit(100).lean();
-  const summaries = await Promise.all(trips.map(t => financialSummary(req.auth, t._id)));
+  const [summaries, vehicles, drivers, recentBatches, totalTripCount] = await Promise.all([
+    Promise.all(trips.map(t => financialSummary(req.auth, t._id))),
+    Vehicle.find({ workspaceId: req.auth.workspaceId, ownerId: req.auth.userId, _id: { $in: trips.map(t => t.vehicleId) } }).select('registrationNumber').lean(),
+    User.find({ workspaceId: req.auth.workspaceId, ownerId: req.auth.userId, _id: { $in: trips.map(t => t.driverId) }, role: 'driver' }).select('name').lean(),
+    ExpenseBatch.find({ workspaceId: req.auth.workspaceId, ownerId: req.auth.userId, tripId: { $in: trips.map(t => t._id) } }).sort({ confirmedAt: -1, _id: -1 }).limit(5).lean(),
+    Trip.countDocuments(tripScope(req.auth)),
+  ]);
+  const vehicleById = new Map(vehicles.map(v => [String(v._id), { id: v._id, registrationNumber: v.registrationNumber }]));
+  const driverById = new Map(drivers.map(d => [String(d._id), { id: d._id, name: d.name }]));
+  const entries = summaries.map(s => ({ ...s, vehicle: vehicleById.get(String(s.trip.vehicleId)) || null, driver: driverById.get(String(s.trip.driverId)) || null }));
   const categoryTotals = {};
   let advancePaise = 0; let totalPaise = 0; let expenseCount = 0;
   for (const s of summaries) {
     advancePaise += s.advancePaise; totalPaise += s.totalPaise; expenseCount += s.expenseCount;
     for (const [c, value] of Object.entries(s.categoryTotals)) categoryTotals[c] = (categoryTotals[c] || 0) + value;
   }
-  res.json({ success: true, advancePaise, totalPaise, balancePaise: advancePaise - totalPaise, expenseCount, categoryTotals, trips: summaries });
+  res.json({ success: true, advancePaise, totalPaise, balancePaise: advancePaise - totalPaise, expenseCount, categoryTotals, trips: entries, recentBatches, activeTripCount: trips.filter(t => t.status === 'active').length, totalTripCount, truncated: totalTripCount > trips.length });
 }));
 export default router;

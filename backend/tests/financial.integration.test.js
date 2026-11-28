@@ -43,6 +43,14 @@ suite('Real isolated MongoDB financial integration', () => {
   it('has the required real workspace-scoped unique index before writes', async () => {
     expect((await ExpenseBatch.collection.indexes()).find(i => i.name === 'workspace_commit_unique').unique).toBe(true);
   });
+  it('returns actual scoped vehicle metadata without changing trip identifiers', async () => {
+    const d = await demo();
+    const active = await api(d.token, 'get', '/trips/active');
+    const details = await api(d.token, 'get', `/trips/${d.tripId}`);
+    expect(active.body.vehicle.registrationNumber).toBe('DEMO-TRUCK-01');
+    expect(String(active.body.vehicle.id)).toBe(String(active.body.trip.vehicleId));
+    expect(details.body.vehicle).toEqual(active.body.vehicle);
+  });
   it('persists the hero exactly once and exposes identical driver/owner results', async () => {
     const d = await demo(); const s = await voice(d);
     let r = await turn(s, 'Diesel 4500, puncture 350 aur khana 200.');

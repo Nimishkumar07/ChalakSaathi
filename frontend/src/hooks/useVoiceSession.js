@@ -12,6 +12,7 @@ export function useVoiceSession({
   language = 'hi-IN',
   autoSpeak = true,
   token = null,
+  responseLanguage = null,
 } = {}) {
   const [sessionId, setSessionId] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -19,6 +20,11 @@ export function useVoiceSession({
   const [turnResult, setTurnResult] = useState(null);
   const [recognizedTranscript, setRecognizedTranscript] = useState('');
   const [apiError, setApiError] = useState(null);
+  const [errorInfo, setErrorInfo] = useState(null);
+  const [isUncertain, setIsUncertain] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [authExpired, setAuthExpired] = useState(false);
+  const [needsReview, setNeedsReview] = useState(false);
 
   const sessionIdRef = useRef(null);
   const revisionRef = useRef(0);
@@ -35,7 +41,7 @@ export function useVoiceSession({
     const res = await fetch(`${apiBase}/sessions`, { method: 'POST', ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) });
     const data = await res.json();
     if (!res.ok || !data.success) {
-      throw new Error(data?.error?.message || 'Failed to create voice session');
+      throw Object.assign(new Error(data?.error?.message || 'Failed to create voice session'), { status: res.status, code: data?.error?.code });
     }
     if (!mountedRef.current) return data.session.id;
     sessionIdRef.current = data.session.id;
@@ -53,6 +59,8 @@ export function useVoiceSession({
     tts.stop();
     inFlightRef.current = true;
     setApiError(null);
+    setErrorInfo(null);
+    setNeedsReview(false);
     setRecognizedTranscript(trimmed);
     setUiState('processing');
 
@@ -80,18 +88,23 @@ export function useVoiceSession({
       if (res.status < 500 && data?.error?.code !== 'COMMIT_IN_PROGRESS') retryTurnRef.current = null;
       if (!res.ok || !data.success) {
         const msg = data?.error?.message || 'Voice engine request failed';
+        setErrorInfo({ status: res.status, code: data?.error?.code });
+        if (res.status === 401) setAuthExpired(true);
+        if (res.status >= 500 || data?.error?.code === 'COMMIT_IN_PROGRESS') setIsUncertain(Boolean(token));
         if (data?.error?.currentRevision !== undefined && data?.error?.code !== 'COMMIT_IN_PROGRESS') {
           // Load the changed draft before adopting its revision; never let retry
           // confirm a correction the user has not seen in the pending preview.
           const current = await fetch(`${apiBase}/sessions/${sid}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
           const latest = await current.json();
           if (current.ok && latest.success) {
+            setNeedsReview(true);
             revisionRef.current = latest.session.revision;
             setRevision(latest.session.revision);
             setTurnResult({ ...latest.session, sessionId: sid, requiresConfirmation: latest.session.state === 'awaiting_confirmation', responseText: 'खर्च बदल गया है। नई सूची देखकर फिर पुष्टि करें।' });
           }
         }
         if (res.status === 404 || data?.error?.code === 'SESSION_EXPIRED') {
+          setSessionExpired(res.status !== 401);
           sessionIdRef.current = null;
           setSessionId(null);
           revisionRef.current = 0;
@@ -103,6 +116,9 @@ export function useVoiceSession({
         return null;
       }
 
+      setIsUncertain(false);
+      setSessionExpired(false);
+      setAuthExpired(false);
       revisionRef.current = data.revision;
       setRevision(data.revision);
       setTurnResult(data);
@@ -111,7 +127,7 @@ export function useVoiceSession({
         // Stop mic before speaking to prevent feedback loops
         sttRef.current?.stopListening();
         setUiState('speaking');
-        const speakRes = tts.speak(data.responseText, language, () => {
+        const speakRes = tts.speak(data.responseText, responseLanguage || language, () => {
           setUiState('idle');
         });
         if (!speakRes.spoken) {
@@ -123,13 +139,16 @@ export function useVoiceSession({
 
       return data;
     } catch (err) {
+      setErrorInfo({ status: err.status, code: err.code || 'NETWORK_UNCERTAIN' });
+      if (err.status === 401) setAuthExpired(true);
+      else if (token && sessionIdRef.current) setIsUncertain(true);
       setApiError(err.message);
       setUiState('error');
       return null;
     } finally {
       inFlightRef.current = false;
     }
-  }, [apiBase, language, autoSpeak, ensureSession, tts, token]);
+  }, [apiBase, language, autoSpeak, ensureSession, tts, token, responseLanguage]);
 
   const stt = useSpeechRecognition({
     language,
@@ -155,12 +174,12 @@ export function useVoiceSession({
   }, [stt.isListening, stt.error, uiState]);
 
   const startMic = useCallback(() => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || isUncertain || authExpired || sessionExpired) return;
     setUiState('idle');
     tts.stop();
     setApiError(null);
     stt.startListening();
-  }, [tts, stt]);
+  }, [tts, stt, isUncertain, authExpired, sessionExpired]);
 
   const stopMic = useCallback(() => {
     stt.stopListening();
@@ -191,6 +210,10 @@ export function useVoiceSession({
     setTurnResult(null);
     setRecognizedTranscript('');
     setApiError(null);
+    setErrorInfo(null);
+    setIsUncertain(false);
+    setSessionExpired(false);
+    setNeedsReview(false);
     setUiState('idle');
     return true;
   }, [apiBase, stt, tts, token]);
@@ -198,19 +221,35 @@ export function useVoiceSession({
   const restoreSession = useCallback(async (id = sessionIdRef.current) => {
     if (!id || inFlightRef.current) return;
     inFlightRef.current = true;
+    sessionIdRef.current = id;
+    setSessionId(id);
     setUiState('processing');
     try {
       const res = await fetch(`${apiBase}/sessions/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       const data = await res.json();
       if (!mountedRef.current) return null;
-      if (!res.ok || !data.success) throw new Error(data?.error?.message || 'Cannot recover session.');
+      if (!res.ok || !data.success) throw Object.assign(new Error(data?.error?.message || 'Cannot recover session.'), { status: res.status, code: data?.error?.code });
       const state = data.session;
       sessionIdRef.current = state.id;
       revisionRef.current = state.revision;
       setSessionId(state.id); setRevision(state.revision);
-      setTurnResult({ ...state, success: true, sessionId: state.id, requiresConfirmation: state.state === 'awaiting_confirmation', responseText: 'सेशन लोड हो गया।' });
-      setApiError(null); setUiState('idle');
-    } catch (err) { setApiError(err.message); setUiState('error'); }
+      const responseText = state.state === 'completed' && state.savedBatchId ? 'खर्च सेव हो गए।'
+        : state.state === 'cancelled' ? 'लंबित खर्च रद्द हैं। नया खर्च बोल सकते हैं।'
+        : state.pendingAction ? 'आपकी बातचीत फिर खुल गई है। लंबित सूची जाँच लें।'
+        : 'आपकी बातचीत फिर खुल गई है। नया खर्च बोल सकते हैं।';
+      setTurnResult({ ...state, success: true, sessionId: state.id, requiresConfirmation: state.state === 'awaiting_confirmation', responseText });
+      setIsUncertain(false); setSessionExpired(false); setNeedsReview(false); setAuthExpired(false);
+      setApiError(null); setErrorInfo(null); setUiState('idle');
+      return state;
+    } catch (err) {
+      setApiError(err.message); setErrorInfo({ code: err.code, status: err.status });
+      if (err.status === 401) setAuthExpired(true);
+      else if (err.status === 404 || err.code === 'SESSION_EXPIRED') {
+        setSessionExpired(true); setIsUncertain(false); sessionIdRef.current = null; setSessionId(null); setTurnResult(null);
+      } else if (token) setIsUncertain(true);
+      setUiState('error');
+      return null;
+    }
     finally { inFlightRef.current = false; }
   }, [apiBase, token]);
 
@@ -221,6 +260,11 @@ export function useVoiceSession({
     recognizedTranscript,
     turnResult,
     apiError,
+    errorInfo,
+    isUncertain,
+    sessionExpired,
+    authExpired,
+    needsReview,
     stt,
     tts,
     startMic,

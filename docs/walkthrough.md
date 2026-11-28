@@ -1,3 +1,192 @@
+## M3 physical voice acceptance — developer-performed
+
+On November 28, 2026, the project developer reported **8/8 actual physical voice acceptance checks passed** and **fully approved M3**. These are user-performed manual results, separate from the agent-executed 114 backend / 31 frontend automated tests and typed production-browser verification. The agent did not execute or independently observe these physical checks. Browser/device details were not supplied in this acceptance update.
+
+| Physical manual check | Developer-reported result |
+| --- | --- |
+| Hindi playback | PASS |
+| Microphone capture | PASS |
+| Multiple expenses | PASS |
+| Voice correction | PASS |
+| Voice confirmation | PASS |
+| Balance query | PASS |
+| Voice cancellation | PASS |
+| Audio feedback prevention | PASS |
+
+This acceptance covers these eight checks only. It does not establish comprehensive speech accuracy, noisy-environment validation, cross-device compatibility or live Gemini verification. Historical reports of tests not run by the agent remain unchanged below. The developer authorized progression to M4.
+
+---
+
+# ChalakSaathi — M3 driver interface and voice experience
+
+November 28, 2026 (IST). **M3 implementation is complete for review. 114 backend tests and 31 frontend tests pass; production build, real typed Chrome hero, responsive inspection and keyless Docker verification pass. Physical microphone capture and audible Hindi TTS have not been retested by this agent. Stop at M3; M4 is not implemented.** Earlier milestone reports below are historical.
+
+## 1. Implementation summary and existing implementation audit
+
+Read AGENTS.md, all specifications under docs/, the M3 milestone prompt and the supplied M3 acceptance request before editing. Inspected the actual source and recent Git history, including approved M2 commit `e9eb458` and M1 commit `c375b84`. Started from a clean worktree. Preserved the existing React 19/Vite/Tailwind v4/Lucide, Express/Mongoose, browser speech adapters, rules-first/Zod parsing, optional Gemini, financial executor, CAS, durable commit IDs/replay, workspace isolation and all 113 backend plus 12 frontend baseline tests.
+
+The existing application had working diagnostic screens and M2 financial APIs, but no finished driver shell, history/trip/settings routes or product voice preview. The trip API returned only a vehicle identifier. Existing hooks needed permission-request visibility and explicit recovery/expiry information for a product interface. These gaps were filled without replacing working financial modules. The only backend production change adds scoped, read-only vehicle metadata.
+
+## 2. Files created and modified
+
+| Files | Change |
+| --- | --- |
+| `frontend/src/pages/LandingPage.jsx` | Replaced minimal landing with Hindi-first product explanation, English judge description, explicit real demo entry, static labeled preview, parked notice and diagnostic links |
+| `frontend/src/pages/{DriverHome,DriverExpenses,DriverTrip,DriverSettings,OwnerPreview}.jsx` (new) | Actual trip dashboard, paginated/filterable history, trip/category totals, preferences and temporary existing owner verification |
+| `frontend/src/layouts/DriverLayout.jsx` (new) | Persistent driver provider, centered shell, trip context, settings, owner switching, safe-area bottom navigation |
+| `frontend/src/context/ProductContext.jsx` (new) | Shared demo authentication, preference persistence, actual trip reads, voice restoration and post-turn refresh |
+| `frontend/src/services/demoApi.js` (new) | Bearer API helper and compatible M2 sessionStorage auth synchronization |
+| `frontend/src/components/{VoicePanel,PendingExpenseCard,ProductUI}.jsx` (new) | Honest voice states, editable transcript, full pending list, explicit confirmation/correction/cancel, shared loading/error/history components and error boundary |
+| `frontend/src/utils/productStrings.js` (new) | Central Hindi/English interface labels, categories, rupee display, IST dates and speech-error messages |
+| `frontend/src/product.css` (new), `frontend/src/main.jsx` | Brand styling, responsive driver/landing layouts, 56px controls, 108px mic, visible focus and reduced motion |
+| `frontend/src/App.jsx` | Product providers and routes; all three diagnostic routes preserved |
+| `frontend/src/hooks/{useSpeechRecognition,useVoiceSession}.js` | Real permission-request state; uncertainty/auth/session expiry flags; authoritative stale-preview recovery; Hindi response language; truthful restored state |
+| `frontend/src/pages/ExpenseDiagnostic.jsx` | Publish existing demo-auth changes to shared product context; existing financial verification preserved |
+| `frontend/.dockerignore` | Exclude local dist output so Docker does not copy/scan previous compiled assets |
+| `frontend/tests/product.test.jsx` (new) | 19 focused product-flow cases with explicitly simulated HTTP/speech fixtures |
+| `backend/src/routes/financial.js` | Add authenticated workspace-scoped vehicle metadata while preserving trip identifiers |
+| `backend/tests/financial.integration.test.js` | Add one real MongoDB vehicle contract regression; previous cases retained |
+| `docs/{API_SPEC,TESTING,walkthrough}.md` | Document additive API, test commands and M3 evidence |
+
+No dependency or lockfile changes, new UI libraries, database migrations, commits, pushes, deployment or submission.
+
+## 3. Driver routes
+
+| Route | Implemented behavior |
+| --- | --- |
+| `/` | Real Start Driver Demo / Fleet Owner Demo; continue current workspace or explicitly create a separate one |
+| `/driver` | Server advance, saved expenses, balance/overspend, utilization, vehicle, recent batches, voice/typed flow and four quick queries |
+| `/driver/expenses` | Confirmed batches only; actual category/IST date filters, filtered server total, bounded previous/next pagination |
+| `/driver/trip` | Real origin/destination, active status, vehicle, advance/spent/balance and category totals; no simulated distance/GPS |
+| `/settings` | Interface and recognition language, auto-speak, Hindi voice selection/test/stop, browser support, workspace switching and explicit new-demo dialog |
+| `/owner` | Clearly labeled temporary M2 verification screen for the same authorized workspace; final dashboard deferred to M4 |
+| `/diagnostics/speech`, `/diagnostics/voice-engine`, `/diagnostics/expenses` | Existing M0/M1/M2 screens retained |
+
+A protected route without authentication shows an entry gate and does not silently seed a workspace. Demo token and workspace voice-session ID retain their M2 sessionStorage keys. Only nonsecret UI/voice preferences use localStorage. Role switching calls the existing authenticated API with the current token. Saved data is never cleared when creating a separate demo.
+
+## 4. Reusable components and hooks
+
+DriverProvider stays mounted across nested driver/settings navigation, restoring the stored durable voice session and reloading actual summary/history after accepted turns. Shared API reads guard against stale responses. Navigation stops microphone capture and playback without discarding the pending draft. Existing useSpeechRecognition, useSpeechSynthesis and useVoiceSession remain the speech foundation.
+
+VoicePanel displays requesting permission separately from actual onstart/listening, processing, clarification, awaiting confirmation, committing/uncertain, actual speaking, saved, cancelled, error and unsupported states. Only actual listening pulses. Typed text is editable and uses the same financial voice endpoint. Full item/category/amount and server-total previews stay separate from concise spoken responses. Correct focuses the input; confirm submits an explicit Hindi confirmation; cancel submits रहने दो. Failed writes retain the preview. No optimistic saved label is shown: financial completion requires a returned savedBatchId.
+
+Unknown outcomes block additional input/confirmation and offer session recovery for the same durable operation. Stale revision errors load the authoritative draft and require a fresh user confirmation. Expired sessions require an explicit new conversation; expired auth never silently creates another workspace. Duplicate taps are guarded by both disabled controls and the existing in-flight ref. Restored cancellation no longer tells the user to review a nonexistent pending list. Typed confirmation/saved states remain visible when microphone support is unavailable.
+
+## 5. Design and accessibility decisions
+
+Midnight navy/amber driver UI; off-white landing with a clearly illustrative phone and no invented financial values or live mic animation. Existing Inter/Noto Sans Devanagari/system fallbacks retained. Driver shell remains centered at a maximum 760px on desktop. Desktop summary uses a compact grid so the full primary microphone is visible in the inspected opening viewport. Mobile uses stacked financial values and fixed four-item navigation.
+
+Important product controls have at least 56px targets; microphone is 108px. Forms have labels, controls have accessible names, live statuses are announced, error states use alerts, focus outlines are visible, and reduced-motion CSS disables animation. New-demo dialog supports initial focus, Tab containment, Escape and focus return. Every product voice entry includes parked-use guidance. No claims of safe use while driving.
+
+## 6. Automated test and build results
+
+All commands below completed with exit code 0 on this host:
+
+| Command / directory | Observed result |
+| --- | --- |
+| `docker-compose -p chalaksaathi-m2tests -f docker-compose.integration.yml up -d --wait` / root | Dedicated real MongoDB available on loopback port 27018; existing volume retained |
+| `$env:M2_TEST_MONGODB_URI='mongodb://127.0.0.1:27018'; npm test` / backend | **6 files, 114/114 tests passed**, including 21 actual MongoDB cases; no skipped financial suite |
+| `npm test` / frontend | **2 files, 31/31 tests passed**: 12 existing speech tests plus 19 new product tests |
+| `npm run build` / frontend | Vite 6.4.6, 1600 modules, final build passed in 4.96s; JS 355.89kB / gzip 106.85kB, CSS 45.27kB / gzip 9.79kB |
+| `git diff --check` / root | Passed |
+
+New UI coverage: explicit initialization and navigation preservation; protected-route entry; durable reload draft; history loading/empty; auth expiry; requesting vs listening; actual response values and named controls; full preview/correction/confirm/clear; known failed save; stale revision; uncertain recovery; duplicate taps; cancellation; draft-preserving queries; filters/pagination; same-workspace role switch; unsupported speech typed fallback and saved status; nonsecret persisted preferences. These HTTP/speech fixtures are simulations for automated tests only. Real persistence was verified separately below.
+
+Backend baseline includes all microphone transcript fixtures, inline replacement 400 → 450, cancellation, schema/provider rejection, integer paise, real auth/tenant isolation, idempotency, concurrency, DB failure and recovery. React Router emits existing v7 future-flag notices; tests have no failures. No breaking dependency upgrades were attempted. Prior M2 dependency-audit findings remain unresolved and documented in its historical report; M3 did not rerun a dependency audit or change lockfiles.
+
+## 7. Actual production browser verification
+
+Used actual Chrome 158 on Windows through the built Nginx frontend at `http://localhost:3000`. Created a new isolated synthetic demo through the product CTA, disabled auto-speak for typed checking, and interacted with the actual UI and backend, not mocked fetch responses. Verified initial empty ledger, all pending items, inline follow-up correction, actual confirmation, balance query, separate toll draft, cancellation, reload durability and owner agreement. History category filter returned only fuel and ₹4,200 filtered total. Direct browser navigation opened trip and settings; preferences remained applied across reload. Existing M0/M1 diagnostic pages rendered and exposed real browser capability controls; M2 owner verification rendered actual saved records.
+
+Browser speech capability detection reported STT/TTS and a Hindi voice available (Microsoft Hemant). This is capability detection only, not a microphone or audible playback pass. No microphone permission was granted or capture/playback success simulated by this agent. Browser console/log 404 requests to `/api/auth/session` originated from the installed extension's `content.js`; the application uses `/api/v1/auth/...`. No application crash or financial 5xx occurred in the successful hero.
+
+## 8. Responsive observations
+
+Inspected real Chrome responsive-mode screenshots at the following CSS widths; screenshots were displayed during the browser session, not fabricated renders. No horizontal clipping was observed in these inspected screens. This is representative visual inspection, not an exhaustive every-route/device matrix.
+
+| Width | Actual screen inspected |
+| --- | --- |
+| 320px | Driver home, full history/filter controls and filtered fuel row, landing stacked hero/CTAs; readable values and four bottom tabs |
+| 360px | Driver home and history; microphone visible in 800px-high emulation, no amount or navigation overlap |
+| 390px | Trip route/vehicle and financial summary |
+| 412px | Settings language/recognition/audio/voice controls |
+| 768px | Landing two-column copy and clearly labeled illustration |
+| Desktop (999px and maximized 1440px window) | Landing, driver, pending/assistant/history and diagnostics; final centered summary/full microphone verified after spacing fix |
+
+Short-height devices require vertical scrolling. Real Android/iOS hardware, screen-reader navigation, OS font scaling and audible output still need manual device checks. Reduced motion is implemented in CSS; an OS-level reduced-motion run was not performed.
+
+## 9. Hero scenario results
+
+All 18 requested steps completed through the actual production product using typed transcripts:
+
+| Action | Actual observed outcome |
+| --- | --- |
+| New driver workspace | ₹15,000 advance and balance; no saved expenses |
+| `Diesel 4500, puncture 350 aur khana 200.` | Three pending items, ₹5,050 total; saved history empty |
+| `Nahi diesel 4200 tha` | Fuel replaced by ₹4,200; maintenance ₹350, food ₹200; pending ₹4,750 |
+| Click `हाँ, सेव करें` | One actual persisted batch; pending preview disappears; saved ₹4,750, balance ₹10,250 |
+| Balance quick query | Backend answer: आपके पास अभी 10,250 रुपये बचे हैं। |
+| `toll 500` | Only one toll item, ₹500 pending; previous saved items not carried forward |
+| `रहने दो` | Toll draft cancelled; saved ₹4,750 and balance ₹10,250 unchanged |
+| Reload | Same saved three-item batch and balance retained |
+| Existing owner view | Same ₹4,750 saved, ₹10,250 balance and three item amounts |
+
+The separate actual API verification also asserted exactly one batch, replay-safe confirmation, owner agreement and cross-workspace denial. The complex Hindi fixture produced 365000 paise, with fuel 300000, maintenance 45000, food 20000; the rejected 400 amount was replaced rather than added. No M1 diagnostic confirmation was treated as financial persistence.
+
+## 10. Docker, restart and direct-route verification
+
+Used the available `docker-compose` command throughout. Main `docker-compose up -d --build --wait` passed and left Mongo/backend/frontend running at the existing local production URL. No volumes or project records were removed.
+
+Created an ignored environment-file-free source snapshot under `.verification/m3-keyless`, excluding node_modules, dist and .env files. Its compose file changes only the frontend port to `127.0.0.1:3003:80`; project name `chalaksaathi-m3-keyless` gives a separate retained Mongo volume. The final UI source was synchronized into this snapshot and rebuilt. Commands/results:
+
+```powershell
+docker-compose -p chalaksaathi-m3-keyless -f .verification/m3-keyless/docker-compose.yml up -d --build --wait
+node scripts/verify-m2-api.mjs prepare http://localhost:3003
+docker-compose -p chalaksaathi-m3-keyless -f .verification/m3-keyless/docker-compose.yml restart backend
+node scripts/verify-m2-api.mjs resume http://localhost:3003
+docker-compose -p chalaksaathi-m3-keyless -f .verification/m3-keyless/docker-compose.yml exec -T frontend nginx -t
+```
+
+All passed. Backend environment inspection returned `geminiKeyPresent:false, googleKeyPresent:false`; no values printed. Prepare verified 475000 paise, balance 1025000, one batch, owner match, isolation and complex fixture. Resume after restart verified durable saved batch/replay/draft, unchanged balance and cancellation without a write. Final snapshot build and health passed. Direct HTTP checks on `/`, `/driver`, `/driver/expenses`, `/driver/trip`, `/settings`, `/owner` and all three diagnostics returned HTTP 200 with the SPA root, including fresh navigation after backend restart. Main and isolated logs were inspected; no unhandled application exceptions or unexpected financial 5xx found. Nginx configuration test passed.
+
+The integration and isolated keyless services were stopped after verification; their volumes and synthetic records remain. Main preview stays running on port 3000. No test/development service was newly exposed publicly. Ignored API-state credentials remain local under `.verification/` and must not be committed.
+
+## 11. Remaining limitations and deferred scope
+
+Physical Hindi STT/TTS quality, permission denial on actual devices, no-speech/network errors from a real microphone, accents/background noise, and feedback-loop behavior require the manual checks below. Browser speech services and installed voices vary; typed input remains available. Interface labels can switch to English while backend spoken responses intentionally remain Hindi. External webfont availability falls back to system fonts.
+
+Demo auth retains M2's 24-hour tab-scoped capability token and paired demo identities; it is not production identity verification. Voice sessions retain M2's 15-minute idle expiry and bounded request history. Offline writes are not supported; uncertain saves require server recovery. PWA/service-worker support was deferred as optional; no authenticated API caching or offline queue was added. No final owner dashboard, charts, Socket.IO, roadside assistance, deployment, pitch deck or video was implemented.
+
+## 12. Physical microphone and TTS manual checks
+
+1. Safely park. Open Chrome at `http://localhost:3000`; use a separate explicit demo for fresh totals. On a phone use an authorized HTTPS preview or localhost on that device; remote plain HTTP generally cannot capture audio. No deployment was performed here.
+2. In Settings choose हिन्दी/Hinglish (hi-IN), enable automatic responses, choose a Hindi voice and press Test voice. Confirm audible Hindi and rate 0.9; stop playback and confirm it actually stops. Repeat with automatic replies off and use replay manually.
+3. Tap the large mic. Observe permission-wait status before granting access, actual listening only after capture starts, and no simulated transcript. Speak the eight supplied M0 transcripts. Check transcript fidelity separately from parser totals.
+4. In a fresh conversation say डीजल में 3000 पंचर में 400 नहीं 450 और खाने में ₹200 लगे. Expect fuel ₹3,000, maintenance ₹450, food ₹200, total ₹3,650. Confirm nothing is saved before explicit confirmation. Correct fuel to ₹4,200, review every item and explicitly save once.
+5. Confirm actual ledger update, disappearance of the draft and persistent totals after reload. Add toll 500 and cancel with रहने दो; verify no new saved batch. Query balance/today/last/full pending while a draft exists and verify queries preserve it.
+6. Deny microphone permission, remain silent through timeout, stop capture manually and test speech-network failure. Check actionable errors and editable typed fallback. Test a browser without recognition support. Do not interpret voice availability as audible success.
+7. While TTS speaks, verify STT has stopped and does not restart automatically. Tap mic for the next turn; verify playback stops. Navigate away during capture/playback and confirm both stop without losing the draft.
+8. Temporarily interrupt the server/network during confirmation. Use Save status recovery for the same session; do not recreate the expense/workspace. Verify one durable batch after recovery. Test a stale preview from another tab/session and ensure a fresh explicit confirmation is required.
+9. On physical 320–412px devices and at larger text sizes, check large controls, no horizontal scrolling, full pending list, bottom safe area, date filters, keyboard focus, dialog Escape/Tab behavior and screen-reader announcements. Record browser/device and actual results.
+
+## 13. M3 acceptance status
+
+| Criterion | Status |
+| --- | --- |
+| Existing stack, all baseline tests, diagnostics and financial safeguards retained | PASS |
+| Hindi-first landing and explicit real demo entry; same-workspace role switching | PASS |
+| Driver shell/home/history/trip/settings and real server values | PASS |
+| Actual speech-hook integration, typed fallback, full confirmation preview | IMPLEMENTED; physical capture/playback manual |
+| Failed/stale/uncertain/reload/duplicate safeguards | PASS automated; normal save/cancel/reload also verified in production Chrome |
+| 320/360/390/412/768/desktop representative layouts, 56px targets, reduced-motion support | PASS inspected/implemented; physical accessibility matrix manual |
+| 114 backend / 31 frontend tests and production build | PASS |
+| Actual typed production hero, owner agreement and keyless Docker/restart | PASS |
+| Physical Hindi mic/TTS and device/noise testing | NOT RUN by this agent; instructions supplied |
+| Optional PWA | DEFERRED |
+| Scope boundary | STOPPED at M3 for user review; M4 not started |
+
+---
+
 # ChalakSaathi — M2 implementation and verification
 
 November 28, 2026 (IST). **M2 implemented; automated financial, real MongoDB, Docker/Nginx, restart and typed Chrome UI checks passed. Physical Hindi microphone/TTS retesting remains manual. Stop here for review; M3 has not started.** Prior M1/M0 reports below are historical. M1 implementation approval was supplied in this request; the user reported six of eight manual checks passing, cancellation failing and Hindi TTS partial.
