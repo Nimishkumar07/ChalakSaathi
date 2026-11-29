@@ -292,3 +292,83 @@ Use the **M5.1 build at http://localhost:3006**, not the unchanged main/M5 conta
 6. **Error/mobile sanity:** stop capture or allow one no-speech failure, then retry or type; the previous speech error should clear. Verify microphone, parked notice, pending actions and typed fallback remain accessible on the actual phone, including keyboard opening. Browser permission, accents and noisy environments remain device/provider dependent.
 
 No new physical PASS is recorded by the agent. The earlier M3/M4 and M5 targeted acceptance are preserved independently. A remaining wrong financial total, save before confirmation, unexpected duplicate, or microphone/TTS feedback regression is a release blocker; report it and reopen M5.1. Live Gemini, comprehensive speech/noise accuracy, cross-device compatibility, public HTTPS and browser screenshot gaps remain unverified. Stop after M5.1 developer review; M6/public deployment/push/submission require separate authorization.
+
+## M5.2 conversational recovery — November 29, 2026 (IST)
+
+**Implementation/automated verification complete; physical developer acceptance pending.** The developer's port-3006 M5.1 results were **natural speech FAIL, contextual cancellation PARTIAL, financial correctness PASS, conversational recovery FAIL, sustained use without unexpected 429 PASS, speech/UI recovery PASS**: 3 passed, 1 partial, 2 failed. These are developer-observed physical results, not agent tests. Exact device/browser/test date were not supplied. Historical M3/M4/M5/M5.1 reports remain intact; M5.2 fixtures do not retroactively convert failed physical checks into passes.
+
+### Automated and actual local results
+
+| Gate | Actual result |
+| --- | --- |
+| Full backend suite with dedicated MongoDB | **215 passed / 0 failed / 0 skipped**, 10 files, including 26 real financial + 11 actual Socket.IO/MongoDB integration cases |
+| Full frontend suite | **64 passed / 0 failed / 0 skipped**, 5 files; speech 20, owner 16, product 21, network 5, resource 2 |
+| Baseline | Existing 179/63 preserved; added 34 focused recovery cases, 1 real financial case, 1 real socket case, 1 frontend multi-final-segment case |
+| Production build | PASS, 1641 modules; JS 425.20kB/gzip 128.33kB, unchanged CSS 60.02kB/gzip 12.45kB; local build 12.43s |
+| Isolated keyless Docker | PASS, `chalaksaathi-m52-keyless`, loopback **3007**, own retained volume; no snapshot .env, source dist/node_modules or Gemini key required. Valid npm-ci cache layers reused; not a cache-free build claim |
+| Four developer-primary fixtures | PASS as automated text/engine/API checks with safe expectations below; physical microphone not used |
+| Natural multi-capture persistence/owner | PASS, 3000 → 3450 → 3650 → 3750 pending, no ExpenseBatch before confirmation, exactly one confirmed batch, ₹11250 balance; actual linked-owner notification and matching server totals |
+| Restart and rejection/cancel recovery | PASS, established owner socket reconnect, 320000-paise pending draft + maintenance clarification survive restart; amount-only reply completes 365000 pending; rejecting another unresolved proposal preserves valid rows, whole-draft cancellation leaves confirmed ₹3750 unchanged |
+| Repeated interaction | PASS, 20 sequential read-only query turns with linked owner reads on actual production stack, no unexpected 429; M5.1 endpoint limits/cooldown tests retained |
+| Git/credentials | PASS `git diff --check`; 120 candidate files and two served JS/CSS assets checked with no secret-pattern/known-verification-token matches. Only `.env.example` tracked; no generated artifacts. Snapshot source matches current source; runtime health/MongoDB connected |
+| Physical speech / rendered browser / live Gemini | Not newly tested by the agent; browser restrictions respected; configured/provider cases use injected clients |
+
+Original hero 5050 → 4750 → exactly one batch → 10250 remains covered alongside the new 3750 scenario. Tests retain integer-paise, malformed/negative/zero money, CAS/stale revisions, same-ID conflict/replay, concurrent confirmation, tenant/role isolation, DB failure/uncertain outcome, expiry, rate limiting, microphone/TTS overlap and provider grounding/timeout behavior. No existing assertion was weakened. Two intermediate baseline failures (a control phrase reaching generic missing-category recovery, and a Hindi prompt assertion) were fixed in implementation; final results above are the successful complete runs.
+
+### Exact failure-path fixtures
+
+The developer supplied these actual primary transcripts; prior engine behavior and new results are detailed at the top of walkthrough.md:
+
+1. `3000 का डीजल भरवारा`: prior filler contamination rejected the amount; now fuel **300000 paise** pending, without changing primary words. Bounded Hindi verb/polite filler handling does not silently discard arbitrary unknown words or fuzzy-match numbers.
+2. `पिक्चर बनाने में 4.500 लगे`: category and number are uncertain. No inferred maintenance or guessed ₹450/₹4500/₹4.50. Ask for money; after explicit `साढ़े चार सौ`, ask for category; only explicit `पंचर` creates the 45000-paise pending item.
+3. `पंचर बनवाने में 430 सौ रुपए लगे`: prior parser produced pending ₹43000. New parser refuses that malformed numeric coefficient; maintenance remains known, and amount-only `साढ़े चार सौ` supplies 45000 paise. No number is silently repaired to 430 or another value.
+4. `खाने में 400 लगे`: clear primary is accepted as **40000 paise** with irrelevant/unparseable/equivalent secondary wording. The developer did not supply the original secondary texts: `खाने में कुछ अस्पष्ट लगे` is a representative automated fixture, not fabricated physical evidence. Genuine 400/500 or food/fuel conflict still asks for only the uncertain field; confidence cannot choose.
+
+Additional automated checks cover new complete/incomplete additions during unresolved clarification, bounded queues, amount-only/category-only replies, preserved deferred items, explicit और with repeated categories, negative-word corrections, contextual rejection vs cancellation, add/correct disagreement, read-only preservation, candidate amounts, unlocalizable mixed/repeated-category conflict, twenty-item correction limits, whole-expression Gemini grounding and optional-provider failure paths. Frontend simulation verifies word boundaries across multiple final segments and alternatives, retaining all earlier final-only/in-flight/retry/TTS guards. These are not accent/noise/physical-device accuracy measurements.
+
+### Reproducible commands
+
+```powershell
+# Existing dedicated real integration MongoDB; main DB remains untouched.
+# If not already running, from the project root:
+docker-compose -p chalaksaathi-m2tests -f docker-compose.integration.yml up -d --wait
+# backend/
+$env:M2_TEST_MONGODB_URI='mongodb://127.0.0.1:27018'
+npm test
+# frontend/
+npm test
+npm run build
+# Root: isolated snapshot, no destructive mirror/delete flags
+New-Item -ItemType Directory -Force .verification/m52-keyless
+robocopy backend .verification/m52-keyless/backend /E /XD node_modules coverage .verification /XF .env .env.* /NFL /NDL /NJH /NJS /NP
+robocopy frontend .verification/m52-keyless/frontend /E /XD node_modules dist coverage /XF .env .env.* /NFL /NDL /NJH /NJS /NP
+# Root compose file was copied into the snapshot, changing only its frontend
+# port binding from 3000:80 to 127.0.0.1:3007:80.
+docker-compose -p chalaksaathi-m52-keyless -f .verification/m52-keyless/docker-compose.yml up -d --build
+# backend/: these commands create isolated synthetic records; not read-only
+node scripts/verify-m52.mjs prepare http://localhost:3007
+node scripts/verify-m52.mjs restart-watch http://localhost:3007
+# Root, with restart-watch connected
+docker-compose -p chalaksaathi-m52-keyless -f .verification/m52-keyless/docker-compose.yml restart backend
+# backend/
+node scripts/verify-m52.mjs resume http://localhost:3007
+# Root
+git status --short
+git diff --check
+```
+
+`prepare`, established-socket restart-watch and `resume` returned PASS. The script is restricted to the isolated loopback port 3007 and stores auth only in ignored `.verification/m52-api-state.json`. Complete the sequence within the 15-minute pending-session TTL; if it expires, run prepare again for a fresh synthetic workspace rather than resetting/removing data. On repeat resume, already-cancelled recovery state is safe; the exact earlier confirmation remains replayable while authorized. All existing/main/M5/M5.1 volumes, plus the M5.2 volume and synthetic databases, were retained. No commit/push/deploy/submit was performed. No package/lockfile changes or new dependency audit; the previously documented dependency advisories remain unresolved. Neither package has lint configured.
+
+### M5.2 physical acceptance — developer to perform on port 3007
+
+Use **http://localhost:3007**, a safely parked device and fictional data. Start a new isolated demo explicitly; open the linked owner with the driver button so both tabs share that workspace. Tap the microphone for each capture and wait for the assistant to finish. Record actual recognized primary/alternatives, intended/observed values, browser/device, date and PASS/FAIL/PARTIAL; do not publish auth headers, keys or verification tokens. Do not confirm a wrong preview.
+
+1. **Clear primary and alternatives:** speak “3000 का डीजल भरवारा” or your natural refuelling wording. Expect fuel ₹3000, with the recognized words visible. Test “खाने में 400 लगे”: irrelevant secondary wording alone should not reject a clear primary. If the browser actually reports 400 vs 500 or another meaningful conflict, expect a targeted choice and repeat the correct amount explicitly. If secondary alternatives are unavailable, record that rather than claiming this physical branch passed.
+2. **Malformed money recovery:** test the supplied corrupted forms separately without confirming them. `4.500` must not become a guessed amount/category; answer the amount and category explicitly. `पंचर ...430 सौ...` should retain maintenance and ask only its amount; reply “साढ़े चार सौ” and verify ₹450. Existing other pending items must remain.
+3. **Exact multi-capture save:** in a fresh zero-expense workspace, say “तीन हजार का डीजल भरवाया” → ₹3000; “पंचर बनवाने में साढ़े चार सौ लगे” → ₹3450; “और खाने में दो सौ” → ₹3650; “नहीं खाना तीन सौ का था” → ₹3750. Owner stays unchanged until “हाँ कर दो”. Then expect one batch: fuel ₹3000, maintenance ₹450, food ₹300; remaining ₹11250 and automatic linked-owner update. Observe Hindi TTS with mic stopped; a new mic tap must stop playback before capture, without recording the assistant's reply.
+4. **Continue through clarification:** start a draft with fuel ₹3000, introduce malformed maintenance money, then add food ₹200 while maintenance is unresolved. Expect ₹3200 in valid pending rows and the maintenance question still active. Reply ₹450 to get ₹3650 and review. Separately exercise an additional incomplete item/amount-only reply if needed; no save is permitted while an unresolved question remains.
+5. **Contextual नहीं:** during clarification, standalone “नहीं” rejects only that unresolved proposal; valid pending/deferred rows survive. During complete-draft review it cancels the draft. “नहीं खाना तीन सौ का था” corrects the intended unique row. “रहने दो” cancels the whole draft in either state. Queries preserve the draft; confirmed totals never change due to rejection/cancellation. Report actual failures instead of reusing M5.1/M3/M4 results as new M5.2 passes.
+
+Browser recognition can still return a single wrong but valid amount, ignore maxAlternatives or expose unhelpful confidence. This hotfix improves interpretation and recovery; it does not establish comprehensive accent/noise accuracy, cross-device reliability, offline speech or live Gemini operation. Several indistinguishable/repeated-category conflicts require a whole-utterance restatement or an unambiguous target. No live Gemini key was supplied/tested; if supplied securely later, bounded local provider smoke tests remain separate. Do not paste keys into chat or put them in frontend variables, logs or Git.
+
+**Await M5.2 developer physical acceptance before M6.** Any wrong total, saved-before-confirmation result, duplicate batch, loss of unrelated draft items or microphone/TTS feedback regression reopens the hotfix. Existing historical acceptance reports remain preserved.

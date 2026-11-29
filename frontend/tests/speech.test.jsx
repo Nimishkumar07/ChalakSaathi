@@ -23,6 +23,15 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Browser speech lifecycle (simulated API, no microphone claim)', () => {
+  it('preserves word boundaries between final recognition segments and their alternatives', () => {
+    const callback = vi.fn(); const { result } = renderHook(() => useSpeechRecognition({ onFinalTranscript: callback }));
+    act(() => result.current.startListening());
+    act(() => recognitions[0].onresult({ resultIndex: 0, results: [
+      { isFinal: true, 0: { transcript: 'खाने में', confidence: 0.9 } },
+      { isFinal: true, 0: { transcript: '400 लगे', confidence: 0.8 }, 1: { transcript: 'कुछ अस्पष्ट लगे', confidence: 0.5 } },
+    ] }));
+    expect(callback).toHaveBeenCalledWith('खाने में 400 लगे', 0.8, { alternatives: ['खाने में कुछ अस्पष्ट लगे'] });
+  });
   it('reuses cancellation identity after a lost reset response', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'reset-replay', revision: 100 } }) })

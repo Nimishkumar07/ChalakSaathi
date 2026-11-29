@@ -107,8 +107,8 @@ export function useSpeechRecognition({
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
         if (res.isFinal) {
-          finalChunk += res[0].transcript;
-          for (let rank = 0; rank < 2; rank++) alternateChunks[rank] += (res[rank + 1] || res[0]).transcript;
+          finalChunk += (finalChunk ? ' ' : '') + res[0].transcript;
+          for (let rank = 0; rank < 2; rank++) alternateChunks[rank] += (alternateChunks[rank] ? ' ' : '') + (res[rank + 1] || res[0]).transcript;
           if (res[0].confidence != null) {
             lastConfidence = res[0].confidence;
           }

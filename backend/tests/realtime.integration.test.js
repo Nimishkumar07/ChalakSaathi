@@ -54,6 +54,23 @@ suite('Real authenticated Socket.IO and MongoDB integration', () => {
       expect(socket.io.engine.transport.name).toBe(transport);
     }
   });
+  it('persists the multi-capture 3750 example once and notifies the linked owner only after explicit confirmation', async () => {
+    const { driver, owner } = await pair(); const socket = connect(owner.token); await once(socket, 'connect');
+    const events = []; socket.on('expense:created', e => events.push(e)); const s = await session(driver);
+    const texts = ['तीन हजार का डीजल भरवाया', 'पंचर बनवाने में साढ़े चार सौ लगे', 'और खाने में दो सौ', 'नहीं खाना तीन सौ का था'];
+    const totals = [300000, 345000, 365000, 375000];
+    for (let i = 0; i < texts.length; i++) {
+      const r = await turn(driver, s, texts[i]); expect(r.body.pendingAction.totalPaise).toBe(totals[i]);
+      expect((await api(owner.token, 'get', '/owner/dashboard')).body.totalPaise).toBe(0);
+      expect(await ExpenseBatch.countDocuments({ workspaceId: driver.workspaceId })).toBe(0);
+    }
+    await quiet(); expect(events).toHaveLength(0);
+    const notification = once(socket, 'expense:created'); const saved = await turn(driver, s, 'हाँ कर दो'); expect((await notification).batchId).toBe(saved.body.savedBatchId);
+    const batch = await ExpenseBatch.findById(saved.body.savedBatchId).lean(); expect(batch.items.map(i => i.amountPaise)).toEqual([300000,45000,30000]);
+    const dashboard = (await api(owner.token, 'get', '/owner/dashboard')).body; expect(dashboard.totalPaise).toBe(375000); expect(dashboard.balancePaise).toBe(1125000); expect(dashboard.batchCount).toBe(1);
+    const replay = await api(driver.token, 'post', `/voice/sessions/${s.id}/turn`, saved.input); expect(replay.body.savedBatchId).toBe(saved.body.savedBatchId);
+    await quiet(); expect(events).toHaveLength(1); expect(await ExpenseBatch.countDocuments({ workspaceId: driver.workspaceId })).toBe(1);
+  });
   it('rejects foreign browser origins for both websocket and polling handshakes', async () => {
     const { owner } = await pair();
     for (const transport of ['websocket', 'polling']) {

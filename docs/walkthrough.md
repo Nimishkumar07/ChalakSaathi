@@ -1,3 +1,84 @@
+# ChalakSaathi — M5.2 conversational recognition recovery
+
+November 29, 2026 (IST). **Implementation and automated verification complete; developer physical acceptance pending.** Continued from commit `93d1919` and the existing M5.1 architecture. No M6, public deployment, push, submission, data reset or dependency migration was performed. Review this isolated keyless candidate at **http://localhost:3007**; prior services/volumes were preserved.
+
+## Developer-performed M5.1 physical results
+
+The developer reported these results from port 3006 with the M5.2 request. These are **developer-observed**, not agent-executed physical tests; the exact test date/device/browser was not supplied. Overall: **3 passed, 1 partial, 2 failed**. M5.2 automated fixtures do not supersede these physical failures or establish a new physical PASS.
+
+| Check | Developer result |
+| --- | --- |
+| Natural speech | FAIL |
+| Contextual cancellation | PARTIAL |
+| Financial correctness | PASS |
+| Conversational recovery | FAIL |
+| Sustained interaction without unexpected HTTP 429 | PASS |
+| Speech and UI recovery | PASS |
+
+| Actual developer-recognized primary text | Reproduced pre-fix behavior through the real conversation engine | M5.2 automated expectation |
+| --- | --- | --- |
+| `3000 का डीजल भरवारा` | Known fuel/3000 rejected because the corrupted refuelling verb remained in the amount tokens | Pending fuel 300000 paise; original recognized words retained |
+| `पिक्चर बनाने में 4.500 लगे` | UNKNOWN, no useful clarification context | No invented category or amount; ask for amount, then category if still unknown. Never convert 4.500 to 450/4500/4.50 |
+| `पंचर बनवाने में 430 सौ रुपए लगे` | Incorrectly interpreted as a pending ₹43,000 (4300000 paise), without automatically saving | Keep maintenance; ask only for the correct amount. Amount-only `साढ़े चार सौ` yields 45000 paise |
+| `खाने में 400 लगे` | Exact-parse-signature comparison rejected a clear primary when a secondary was unparseable | Accept clear food 40000 with irrelevant, equivalent or merely unparseable secondary wording; genuine monetary/category/control conflict still needs clarification |
+
+The original secondary alternatives for the fourth observation were not supplied. Its pre-fix rejection was reproduced using a representative unparseable secondary, `खाने में कुछ अस्पष्ट लगे`; this is a test fixture, **not a claimed developer-recorded alternative**. Equivalent, invalid-number and genuinely conflicting alternatives were tested separately.
+
+## Root causes and fixes
+
+1. **Parser rejection vs STT corruption.** The first phrase has independently clear fuel and 3000, so a bounded Hindi refuelling/repair-verb pattern and common polite/first-person filler vocabulary now tolerate this kind of irrelevant corruption. Arbitrary unknown tokens still are not silently discarded. `पिक्चर` is never fuzzy-mapped to maintenance. The browser may still recognize the wrong words; this is interpretation/recovery work, not a measured improvement in STT acoustic accuracy.
+2. **Malformed monetary expressions.** The number parser previously multiplied 430 by सौ. Numeric coefficients >=100 before सौ now require clarification instead of being accepted or repaired. Existing valid forms such as पच्चीस सौ and साढ़े चार सौ remain supported. `4.500`, consecutive conflicting numbers and negative/zero/invalid money remain rejected. New `moneyEvidence.js` reads whole adjacent number expressions; Gemini grounding can no longer harvest a convenient subamount from malformed `430 सौ` or `4.500`.
+3. **Overly restrictive alternatives.** Replaced exact JSON-signature equality with meaningful category, amount, control and operation evidence. A secondary's absent fields or unparseable filler alone do not contradict a clear primary. Explicit conflicting amounts, invalid numeric evidence, categories, yes/no and add-vs-correction of an existing row require clarification; confidence never selects another monetary value. Clear deterministic read-only queries remain read-only despite irrelevant numeric alternatives. When one named component of a mixed utterance conflicts, retain the other components as deferred items and ask for only that component. If a discrepancy cannot be localized, including repeated-category ambiguity, preserve the existing draft and explicitly request the whole new utterance again rather than silently dropping or collapsing rows.
+4. **Clarification state had no durable recovery path for invalid money.** A known category now survives an invalid amount; a known amount survives an unknown category. The assistant asks for the missing field, accepts an amount-only answer and can ask for the remaining field when both were unclear. Correction clarification retains a server-selected existing target and updates it rather than appending another expense. A grounded model interpretation matching the active field resolves that field, even if Gemini labels it ADD_EXPENSE.
+5. **New expenses were blocked while clarification was active.** Clear independent expenses now append while the unresolved item remains. A bounded clarification queue retains another incomplete expense and advances one question at a time. Deferred valid components remain outside the confirmable list until resolved/rejected. Combined valid/deferred/unresolved additions stay within the existing 20-item batch bound; corrections do not consume another item slot. No save is offered or authorized while any clarification remains.
+6. **Contextual negative responses.** Standalone “नहीं” while reviewing a complete draft still cancels that draft. During clarification it rejects only the active unresolved proposal, retains valid pending/deferred items, advances the next question or returns to review. Explicit “रहने दो” cancels the whole unconfirmed draft. A negative with correction content continues to correct the intended item. “और”/aur/and explicitly marks a new addition, including a repeated category and a same-category addition while an older item remains unresolved.
+7. **Recognition result boundaries.** Multiple final segments previously concatenated without a separator. The hook now joins segments/alternatives with word boundaries; the original primary words remain visible. The adapter remains hi-IN by default, up to three alternatives, confidence advisory, final-only submission, detached-event/in-flight guards and stop-before-TTS behavior. No automatic recognition restart or new speech service was introduced.
+
+## Preserved financial and provider architecture
+
+No changes were made to `financialVoice.js`, expense persistence, models, request schemas/fingerprints, authentication, rate-limit middleware or Socket.IO authorization in M5.2. Durable clarification metadata uses the existing scoped VoiceSession context and existing CAS/replay persistence. Integer paise, stable commit IDs, atomic batch insertion, duplicate/concurrent confirmation, uncertain-commit recovery and tenant/role/trip authorization remain backend-authoritative. Interpretation success is not a financial-save claim: no ExpenseBatch is written before an explicit unambiguous confirmation of a complete draft.
+
+The existing optional Gemini provider receives only bounded pending items (20), the primary transcript, at most two bounded alternatives and active clarification metadata. Strict Zod output validation, whole-expression monetary grounding, allowed category grounding, timeout/quota fallback and deterministic confirmation/cancellation authority remain. Known category/amount context can fill its already-established field, never invent the unknown one. Clear rules stay first. Invalid/ambiguous monetary evidence is never silently repaired. No Gemini key was supplied or used for live tests; configured/unavailable/malformed-output/quota/grounding tests use injected clients. Keys/model configuration remain backend-only and optional.
+
+## Files changed in M5.2
+
+| Area | Files |
+| --- | --- |
+| Conversation and alternatives | `backend/src/voice/conversationEngine.js`, `backend/src/voice/parsers/recognitionAlternatives.js` |
+| Monetary/parser/provider recovery | `backend/src/voice/parsers/moneyEvidence.js` (new), `hindiNumberParser.js`; `backend/src/voice/providers/rulesProvider.js`, `geminiProvider.js` |
+| Browser segment handling | `frontend/src/hooks/useSpeechRecognition.js` |
+| Regression verification | `backend/tests/conversationRecovery.test.js` (new), `financial.integration.test.js`, `realtime.integration.test.js`; `frontend/tests/speech.test.jsx`; `backend/scripts/verify-m52.mjs` (new) |
+| Documentation | `docs/TESTING.md`, `docs/walkthrough.md`, `docs/API_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, README |
+
+No dependency/lockfile changes, schema migration, unrelated feature, paid provider or UI redesign. Historical reports below remain intact; the new contextual-negative policy supersedes the M5.1 clarification behavior.
+
+## Automated and actual local verification
+
+| Gate | Actual result |
+| --- | --- |
+| Backend full suite, dedicated real MongoDB | **215 passed / 0 failed / 0 skipped**, 10 files, including **26 financial integration + 11 actual Socket.IO/MongoDB integration** cases |
+| Frontend full suite | **64 passed / 0 failed / 0 skipped**, 5 files; simulated browser speech/HTTP/socket UI, not physical audio |
+| Baseline preservation | Original 179/63 retained; +34 focused recovery cases, +1 real financial case, +1 real socket case, +1 frontend segment-boundary case |
+| Production build | **PASS**, 1641 modules, JS 425.20kB/gzip 128.33kB; CSS unchanged 60.02kB/gzip 12.45kB; local build 12.43s |
+| Fresh isolated keyless source/Docker | **PASS**, project `chalaksaathi-m52-keyless`, loopback **3007**, separate named retained Mongo volume; zero `.env*`, no source dist/node_modules required; lockfile-based npm-ci stages reused valid cache |
+| Four primary fixtures | **PASS as automated engine/API fixtures**, with safe expectations above and representative secondary evidence explicitly labeled |
+| Requested multi-capture scenario | **PASS**, 300000 → 345000 → 365000 → 375000 pending; no batch before confirmation; exactly one persisted batch: fuel 300000, maintenance 45000, food 30000; balance 1125000 |
+| Owner synchronization | **PASS**, actual authenticated websocket/polling through Nginx, post-persistence owner invalidation, same totals; unrelated workspace received zero events. This is protocol/API evidence, not a new rendered-browser auto-update test |
+| Repeated use / rate safeguard preservation | **PASS**, 20 additional sequential balance-query turns and linked owner reads without unexpected 429; existing middleware/cooldown/replay tests retained. Original M5.1 developer sustained-interaction PASS remains separate |
+| Restart/durable clarification | **PASS**, established owner socket reconnected; maintenance clarification and 320000-paise valid draft survived backend restart, resolved to 365000 pending, rejected only a further unresolved toll proposal, then cancelled the remaining draft. Confirmed ledger stayed **one 375000-paise batch / 1125000 balance**; original confirmation replay did not duplicate it |
+| Git/secret review | PASS `git diff --check`; 120 candidate files and two served JS/CSS assets had no secret-pattern/known-verification-token matches. Only `.env.example` is tracked; no generated dependencies/build/verification artifacts. Snapshot source matches current backend/frontend source; loopback health reports MongoDB connected |
+| Live microphone/TTS/Gemini | **NOT performed by agent**; physical acceptance remains pending |
+
+Commands and exact manual checks are in the M5.2 section of TESTING.md. Existing test databases/volumes and all prior project data were retained. Source snapshots and ephemeral API auth are ignored under `.verification/`. No cache-free image, browser screenshot, noisy-environment, accent, cross-device, universal compatibility or offline-speech claim is made. Existing dependency advisories remain unchanged and were not re-audited; no package changes were made.
+
+## Remaining developer acceptance
+
+Run the focused five-step M5.2 checklist in TESTING.md on **port 3007**, using an explicitly fresh fictional workspace and its linked owner. Speak the exact multi-capture example, verify malformed-money recovery and unrelated additions, exercise both meanings of “नहीं”, and inspect actual primary/secondary transcripts. Genuine conflicting evidence must still clarify. If only one syntactically valid wrong amount is recognized, the system cannot know the intended amount; user review remains essential. Unlocalizable mixed/repeated-category conflicts and wholly unknown categories require a restatement/explicit category; the app does not guess them. Duplicate-category shorthand corrections still need an unambiguous target.
+
+**Await developer physical acceptance before M6.** The supplied submission deadline remains November 30, 2026, 11:59 PM IST. No deployment, publication, push or submission is authorized by this report.
+
+---
+
 # ChalakSaathi — M5.1 natural voice and rate-limit hotfix
 
 November 29, 2026 (IST). **Implementation and automated verification complete; developer physical acceptance pending.** Continued the existing M5 worktree without restarting it. The developer reports M5 targeted acceptance passed, followed by exploratory speech/429 failures; these observations triggered this hotfix and do not constitute new agent-performed audio results. M3/M4 developer acceptance and all historical reports remain below. M6 has not started.

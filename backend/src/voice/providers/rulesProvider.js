@@ -1,6 +1,7 @@
 import { normalizeTranscript } from '../parsers/transcriptNormalizer.js';
 import { parseHindiMoneyToPaise, isMoneyToken } from '../parsers/hindiNumberParser.js';
 import { validateProviderOutput } from '../schemas/intentSchema.js';
+import { moneyEvidence } from '../parsers/moneyEvidence.js';
 
 /**
  * Category synonym table mapping Hindi & Hinglish/English keywords to canonical categories.
@@ -82,7 +83,7 @@ export function parseWithRules(rawTranscript, context = {}) {
   const pending = context.state === 'awaiting_confirmation' || (context.pendingItems?.length > 0 && !context.state);
   const clarifying = context.state === 'clarifying';
   if (/^(?:नहीं|नही|ना|nahi|nahin|no|अभी नहीं|मत लिखो)$/i.test(controlText)) return buildValidated({ intent: pending || clarifying ? 'CANCEL' : 'UNKNOWN', confidence: 1 });
-  if (pending && /^(?:कर दो|kar do)$/i.test(controlText)) return buildValidated({ intent: 'CONFIRM', confidence: 1 });
+  if (/^(?:कर दो|kar do)$/i.test(controlText)) return buildValidated({ intent: pending || clarifying ? 'CONFIRM' : 'UNKNOWN', confidence: 1 });
 
   // 1. Exact Confirmation / Cancellation / Help checks (must match whole utterance)
   if (CONFIRM_PATTERNS.some((p) => p.test(controlText))) {
@@ -117,6 +118,7 @@ export function parseWithRules(rawTranscript, context = {}) {
   // e.g., "नहीं डीजल 4200 था" or "डीजल 4200 कर दो"
   if (
     (context.state === 'awaiting_confirmation' || (context.pendingItems && context.pendingItems.length > 0)) &&
+    !/^(?:और|aur|and|फिर|also)\s+/i.test(controlText) &&
     (CORRECTION_MARKERS.test(controlText) || /(?:हटा|hata|remove|delete|निकाल|nikaal)/i.test(controlText)) &&
     !hasMultipleDistinctCategories(controlText)
   ) {
@@ -187,9 +189,11 @@ function tryParseQuery(text) {
 }
 
 function tryParseClarification(text, context) {
+  if (/^(?:और|aur|and|फिर|also)\s+/i.test(text)) return null;
+  if (CORRECTION_MARKERS.test(text) && context.pendingItems?.some(i => i.category === findFirstCategory(text))) return null;
   const category = findFirstCategory(text);
-  const amountPaise = category ? extractMonetaryAmountWithSelfCorrection(text) : parseHindiMoneyToPaise(text);
-  if (category && amountPaise !== null && (!context.missingCategory || context.missingCategory === category)) {
+  const amountPaise = extractMonetaryAmountWithSelfCorrection(text);
+  if (category && amountPaise !== null && (context.missingCategory ? context.missingCategory === category : context.missingAmountPaise === undefined || context.missingAmountPaise === amountPaise)) {
     return { intent: 'PROVIDE_MISSING_INFO', missingFields: [{ field: 'category', category, amountPaise }], confidence: 0.95 };
   }
 
@@ -202,6 +206,7 @@ function tryParseClarification(text, context) {
   }
 
   if (category && amountPaise === null) {
+    if (context.missingField !== 'category') return null;
     return {
       intent: 'PROVIDE_MISSING_INFO',
       missingFields: [{ field: 'amount', category }],
@@ -332,7 +337,10 @@ function tryParseExpenses(text) {
     } else if (!category && amountPaise !== null) {
       missingFields.push({ field: 'category', amountPaise, fragment: clause });
     } else {
-      unresolvedFragments.push(clause);
+      const evidence = moneyEvidence(clause);
+      if (evidence.invalid) ambiguities.push({ type: 'AMBIGUOUS_AMOUNT', message: 'रकम ठीक से समझ नहीं आई। रकम फिर बताइए।', fragment: clause });
+      else if (evidence.amounts.length === 1) missingFields.push({ field: 'category', amountPaise: evidence.amounts[0], fragment: clause });
+      else unresolvedFragments.push(clause);
     }
   }
 
@@ -409,7 +417,8 @@ function extractMonetaryAmountWithSelfCorrection(clause) {
 function monetaryTokens(clause) {
   // Remove known category words and common Hindi/Hinglish filler words
   const fillerWords = new Set([
-    'में', 'mein', 'me', 'ka', 'ke', 'ki', 'का', 'के', 'की',
+    'में', 'mein', 'me', 'ka', 'ke', 'ki', 'का', 'के', 'की', 'ही', 'तो', 'बस',
+    'भाई', 'भैया', 'जी', 'साहब', 'मैंने', 'हमने', 'आज', 'अभी', 'लिया', 'ली', 'लिए', 'bhai', 'bhaiya', 'ji', 'maine', 'hamne', 'liya',
     'लगे', 'लगा', 'lage', 'laga', 'हुए', 'हुआ', 'hue', 'hua',
     'भरवाया', 'भराया', 'डलवाया', 'बनवाने', 'बनवाया', 'खर्च', 'खर्चा', 'रकम', 'बदलकर',
     'bharwaya', 'dalwaya', 'banwane', 'banwaya', 'kharch', 'kharcha',
@@ -427,7 +436,10 @@ function monetaryTokens(clause) {
     .filter(Boolean)
     .filter((t) => {
       const lower = t.toLowerCase();
-      return !SYNONYM_TO_CATEGORY.has(lower) && !fillerWords.has(lower);
+      // Bounded Hindi refuelling/repair verb variations, not arbitrary dropped
+      // words, category guessing or approximate monetary matching.
+      const expenseVerb = /^(?:भरवा|डलवा|बनवा)[\p{L}\p{M}]{0,8}$/u.test(lower);
+      return !SYNONYM_TO_CATEGORY.has(lower) && !fillerWords.has(lower) && !expenseVerb;
     });
 
   return tokens;

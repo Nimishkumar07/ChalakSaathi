@@ -194,6 +194,9 @@ export function parseHindiMoneyToPaise(input) {
     if (baseVal !== null) {
       const nextTok = tokens[i + 1];
       if (nextTok && MULTIPLIERS[nextTok]) {
+        // STT can concatenate an already complete amount and "सौ". Reject
+        // 430 सौ rather than silently accepting 43000 or guessing 430.
+        if (MULTIPLIERS[nextTok] === 100 && baseVal >= 100) return null;
         total += baseVal * MULTIPLIERS[nextTok];
         i += 2;
         continue;

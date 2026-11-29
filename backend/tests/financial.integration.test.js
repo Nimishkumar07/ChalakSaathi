@@ -43,6 +43,16 @@ suite('Real isolated MongoDB financial integration', () => {
   it('has the required real workspace-scoped unique index before writes', async () => {
     expect((await ExpenseBatch.collection.indexes()).find(i => i.name === 'workspace_commit_unique').unique).toBe(true);
   });
+  it('persists targeted clarification, independent additions and contextual rejection without losing valid pending items', async () => {
+    const d = await demo(), s = await voice(d); await turn(s, '3000 का डीजल भरवारा');
+    await turn(s, 'पंचर बनवाने में 430 सौ रुपए लगे'); await turn(s, 'और खाने में दो सौ');
+    const persisted = await VoiceSession.findById(s.id).lean(); expect(persisted.pendingAction.totalPaise).toBe(320000); expect(persisted.clarificationContext.category).toBe('maintenance');
+    await turn(s, 'नहीं'); expect((await VoiceSession.findById(s.id)).pendingAction.totalPaise).toBe(320000);
+    expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(0);
+    await turn(s, 'पंचर साढ़े चार सौ'); const saved = await turn(s, 'हाँ कर दो'); expect(saved.body.savedBatchId).toBeDefined();
+    const batch = await ExpenseBatch.findById(saved.body.savedBatchId); expect(batch.totalPaise).toBe(365000);
+    expect((await api(d.token, 'get', `/trips/${d.tripId}/summary`)).body.balancePaise).toBe(1135000);
+  });
   it('preserves drafts on disagreeing alternatives and fingerprints alternatives on durable replay', async () => {
     const d = await demo(), s = await voice(d);
     const initial = await turn(s, 'डीजल तीन हजार', { alternatives: ['डीजल 3000'] });

@@ -1,8 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
-import { parseHindiMoneyToPaise } from '../parsers/hindiNumberParser.js';
 import { transcriptCategories } from './rulesProvider.js';
 import config from '../../config/index.js';
 import { validateProviderOutput, EXPENSE_CATEGORIES, VOICE_INTENTS } from '../schemas/intentSchema.js';
+import { moneyEvidence } from '../parsers/moneyEvidence.js';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 
@@ -16,6 +16,8 @@ All monetary amounts MUST be integer paise (1 INR = 100 paise, e.g. ₹4500 = 45
 If the transcript is a self-correction (e.g. "400 nahi 450"), output only the corrected amount.
 If amount or category is missing, put it in missingFields instead of guessing.
 If a correction target is ambiguous across multiple pending items, put an entry in ambiguities.
+Recognition alternatives are uncertainty evidence, not permission to replace the primary amount.
+Respect active clarification: ask only for the unknown field. Never repair malformed numbers.
 
 Respond ONLY with a valid JSON object matching:
 {
@@ -59,11 +61,20 @@ export async function parseWithGemini(transcript, context = {}, options = {}) {
 
   const minimalContext = {
     state: context.state || 'idle',
-    pendingItems: (context.pendingItems || []).map((item) => ({
+    pendingItems: (context.pendingItems || []).slice(0, 20).map((item) => ({
       id: item.id,
       category: item.category,
       amountPaise: item.amountPaise,
     })),
+    alternatives: (context.alternatives || []).slice(0, 2).map(text => text.slice(0, 1000)),
+    clarification: context.clarificationContext ? {
+      field: context.clarificationContext.field,
+      category: context.clarificationContext.category,
+      amountPaise: context.clarificationContext.amountPaise,
+      candidates: context.clarificationContext.candidates?.slice(0, 20),
+      candidateCategories: context.clarificationContext.candidateCategories?.slice(0, 7),
+      operation: context.clarificationContext.operation,
+    } : null,
   };
 
   const userPrompt = `Pending Context: ${JSON.stringify(minimalContext)}\n<USER_TRANSCRIPT>\n${transcript}\n</USER_TRANSCRIPT>`;
@@ -111,19 +122,16 @@ export async function parseWithGemini(transcript, context = {}, options = {}) {
 
     // Ground every proposed amount/category in transcript or existing correction context.
     // Unknown number expressions are clarification requests, never guessed money.
-    const tokens = transcript.split(/\s+/).map(t => t.replace(/[!?]|[.,]$/g, ''));
-    const amounts = new Set();
-    for (let start = 0; start < tokens.length; start++) {
-      for (let end = start + 1; end <= Math.min(start + 8, tokens.length); end++) {
-        const amount = parseHindiMoneyToPaise(tokens.slice(start, end).join(' '));
-        if (amount !== null) amounts.add(amount);
-      }
-    }
+    const evidence = moneyEvidence(transcript);
+    const amounts = new Set(evidence.amounts);
     const categories = new Set(transcriptCategories(transcript));
+    const clarification = context.state === 'clarifying' ? context.clarificationContext : null;
+    if (clarification?.field === 'category' && clarification.amountPaise) amounts.add(clarification.amountPaise);
+    if (clarification?.field === 'amount' && clarification.category) categories.add(clarification.category);
     const data = validation.data;
     const moneyFields = [...data.expenses.map(e => e.amountPaise), ...data.corrections.map(c => c.newAmountPaise), ...data.missingFields.map(m => m.amountPaise)].filter(v => v !== undefined);
     const categoryFields = [...data.expenses.map(e => e.category), ...data.corrections.map(c => c.newCategory), ...data.missingFields.map(m => m.category)].filter(Boolean);
-    if (moneyFields.some(v => !amounts.has(v)) || categoryFields.some(c => !categories.has(c))) {
+    if ((evidence.invalid && moneyFields.length) || moneyFields.some(v => !amounts.has(v)) || categoryFields.some(c => !categories.has(c))) {
       return { ok: false, errorCode: 'GEMINI_UNGROUNDED_OUTPUT', message: 'Please repeat the expense category and amount explicitly.' };
     }
     return { ok: true, data };
