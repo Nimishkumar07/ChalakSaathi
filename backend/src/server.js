@@ -2,12 +2,16 @@ import { ensureFinancialIndexes } from './models/index.js';
 import app from './app.js';
 import config from './config/index.js';
 import { connectDB, disconnectDB } from './utils/db.js';
+import { createServer } from 'node:http';
+import { attachRealtime } from './socket/index.js';
 
 const start = async () => {
   await connectDB();
   await ensureFinancialIndexes();
 
-  const server = app.listen(config.port, () => {
+  const server = createServer(app);
+  const realtime = attachRealtime(server);
+  server.listen(config.port, () => {
     console.log(
       `ChalakSaathi backend running on port ${config.port} [${config.nodeEnv}]`
     );
@@ -19,7 +23,7 @@ const start = async () => {
   // --------------- Graceful shutdown ---------------
   const shutdown = async (signal) => {
     console.log(`\n${signal} received — shutting down gracefully…`);
-    server.close(async () => {
+    realtime.close(async () => {
       try {
         await disconnectDB();
       } catch (err) {

@@ -1,3 +1,144 @@
+# ChalakSaathi — M4 owner dashboard and authenticated synchronization
+
+Implemented November 28; browser follow-up completed November 29, 2026 (IST). **M4 is ready for review. 123 backend tests, 47 frontend tests, production build, keyless Docker and actual Socket.IO/MongoDB/Nginx integration passed. The developer performed the required synthetic save; the agent verified the populated owner overview, trip detail/settlement, fuel-filtered ledger and all five requested responsive widths. The developer explicitly confirmed the already-open owner tab updated automatically without Refresh or reload. This is developer-performed browser acceptance; no browser update-latency measurement is claimed. M5 has not started.** The developer-performed M3 8/8 physical acceptance is recorded separately below; historical reports are preserved.
+
+## 1. Implementation and audit
+
+Continued from the existing implementation and M3 commit `022968c`; no restart of the project or voice architecture. Read AGENTS.md, docs/, prompts/05_M4_OWNER_DASHBOARD.md and the detailed attached M4 request. The detailed request requires Socket.IO, superseding the shorter prompt's polling-only option. Its older physical-acceptance-pending statement is superseded by the developer's explicit November 28 approval. Kept the existing driver routes, all three diagnostics, shared ProductContext, authentication, rules/Gemini isolation, financial persistence, revision CAS, replay and recovery. No physical voice logic was changed in M4.
+
+## 2. Created and modified files
+
+| Files | Purpose |
+| --- | --- |
+| `backend/src/socket/{index,financialEvents}.js` (new) | Authenticated Socket.IO server, server-owned rooms, expiry, best-effort financial invalidations |
+| `backend/src/server.js` | Attach Socket.IO to the existing HTTP server and close it on graceful shutdown |
+| `backend/src/services/financialVoice.js` | Notify only after known persisted batch and successful durable finalization; no change to commit/replay decisions |
+| `backend/src/routes/financial.js` | Actual owner batch count and safe aggregate-total range check; retained scoped trip metadata and server settlement already present in the partial implementation |
+| `backend/tests/realtime.integration.test.js` (new) | Nine real Socket.IO/MongoDB authorization, event, recovery, settlement and failure cases |
+| `backend/scripts/verify-m4.mjs` (new) | Actual keyless Nginx hero, WebSocket/polling, isolation, reconnect/restart and durable replay verification |
+| `backend/package*.json`, `frontend/package*.json` | Exact Socket.IO 4.8.4 server/client dependencies and compatible lockfiles; backend client is dev-only for integration verification |
+| `frontend/src/layouts/OwnerLayout.jsx`, `frontend/src/context/OwnerContext.jsx` (new) | Light owner shell, authorized context, identity, status, refresh, explicit new demo and driver switching |
+| `frontend/src/pages/{OwnerDashboard,OwnerTrips,OwnerTripDetail,OwnerExpenses}.jsx` (new) | Overview, trip register/detail, read-only settlement, filtered paginated ledger |
+| `frontend/src/components/{OwnerUI,OwnerLedger}.jsx` (new) | Actual KPI/category/trip/settlement/read-state components and shared expense rows/timestamps |
+| `frontend/src/hooks/{useFinancialSocket,useOwnerResource}.js` (new) | Authenticated connection lifecycle, invalidation/refetch, coalescing, fallback polling and late-response cleanup |
+| `frontend/src/services/ownerWindow.js` (new), `frontend/src/layouts/DriverLayout.jsx` | Explicit same-workspace owner tab without changing the driver's token |
+| `frontend/src/{owner.css,main.jsx,App.jsx}` | Owner styling, responsive navigation and real owner routes; November 29 follow-up keeps 320px navigation labels intact with 56px stacked icon/label links |
+| `frontend/nginx.conf` | Preserve dynamic backend DNS and upgrade forwarding; set socket proxy timeouts to 75 seconds |
+| `frontend/tests/owner.test.jsx` (new), `frontend/tests/product.test.jsx` | 16 owner cases; keep 31 baseline cases, updating the obsolete temporary-owner assertion and supplying a simulated socket in UI tests |
+| `docs/{API_SPEC,ARCHITECTURE,TESTING,walkthrough}.md` | Actual contracts, security/scale limits, commands and verification evidence |
+
+Unused historical OwnerPreview source and all diagnostic routes remain available in source; the public owner route now renders the finished layout. No destructive commands, data deletion, migration, deployment, push or submission.
+
+## 3. Routes and data sources
+
+- `/owner`: server active trips, advance, confirmed spend, remaining/overspend, batch/item counts, category shares, five recent batches and actual trips.
+- `/owner/trips`: authorized trip register, actual vehicle/driver/status, financial utilization and detail links; local status filter.
+- `/owner/trips/:id`: authorized existing trip/summary/history APIs, vehicle/driver, category breakdown and unfiltered server settlement estimate.
+- `/owner/expenses`: explicit trip selection, category/date filters, server filtered totals, grouped confirmed batches, descriptions, IST timestamps and bounded previous/next pagination.
+
+Totals never come from summing paginated client records. Percentages are display-only. Charts use CSS plus a complete textual category/amount/percentage breakdown and proper zero state. A fresh workspace honestly has one active sample trip and no expenses. Negative cash is labeled as overspend; negative trip balance means owner reimburses driver. Settlement is a read-only estimate, never a payment or a settled-state write. No editing/deleting expenses, fake vehicles/GPS/trends or unimplemented navigation.
+
+The owner overview remains bounded to the latest 100 authorized trips with explicit truncation metadata/warning; this demo creates one trip. Cross-workspace IDs continue to return 404. Loading, retained-last-snapshot errors, 401 expiry and not-found are handled. The owner UI is English-first; monetary display, category icons, dates and existing product providers are reused.
+
+## 4. Socket authentication and room design
+
+Socket.IO 4.8.4 attaches to Node's existing HTTP server. Handshake auth is a strict `{token}` object using the existing opaque bearer capability. No tokens in URLs/logs, no parallel login system. Server authentication resolves workspace, linked identity and role. The server alone assigns workspace/role/identity rooms; arbitrary `room:join` is explicitly rejected. Invalid/missing/expired tokens and client-supplied identity fields fail connection. Established connections disconnect at the verified expiration time; delivery also checks expiry to cover delayed timers. Listeners/timers are cleaned on disconnect and service shutdown.
+
+## 5. Financial event semantics
+
+`expense:created` contains only `{batchId,tripId,at}`. It is sent after an actual ExpenseBatch exists and the durable voice finalization succeeds, including recovery from a lost insert acknowledgement. No pending draft, cancellation, rejected insert or diagnostic dry-run emits financial success. Events invalidate reads; the owner refetches authorized REST and replaces snapshots rather than incrementing balances or appending rows. Duplicate invalidations and confirmation replay cannot duplicate records. Delivery is best effort, not exactly-once. Notification failure is contained and cannot roll back an inserted batch or change a successful financial API response.
+
+## 6. Reconnection and REST fallback
+
+Only a connected authenticated socket displays Live updates. Connecting/disconnected/reconnecting/expired/offline states have explicit text. Connect/reconnect and financial events trigger coalesced REST invalidation. Hidden disconnected pages do not poll. Visible disconnected pages poll every 30 seconds; manual, focus, visibility and online refresh are available. Resource loads do not overlap: one catch-up load queues when invalidated in flight. Unmount/identity changes abort reads and suppress stale responses; old socket/manager listeners are removed.
+
+Fallback frequency is chosen for the existing 200 requests/15-minute per-IP limiter in this small prototype. Many simultaneous clients can still hit that limit; no fleet-scale SLA is claimed. Horizontal multi-instance operation would require a shared adapter and deployment design; no Redis or extra infrastructure was added.
+
+## 7. Same-workspace two-client procedure and browser evidence
+
+At the bottom of the driver page, Open owner in new tab opens an origin-inheriting blank window during the click, calls the existing API for the linked owner, writes only that child tab's sessionStorage, severs its opener and navigates to same-origin `/owner`. No URL/fragment token, localStorage token or postMessage handler. The parent driver session is unchanged. Popup blocking is handled explicitly. Opening unrelated independent tabs does not establish a shared workspace.
+
+Actual Chrome 158 production browser observations on localhost:3000:
+
+1. Explicitly created a fresh driver demo; no pre-existing financial records were altered.
+2. Open owner in new tab created a distinct authenticated owner tab. Owner showed Live updates, one active trip, ₹15,000 advance, ₹0 confirmed, ₹15,000 remaining and empty states. Driver remained a driver in its original tab.
+3. Typed `Diesel 4500, puncture 350 aur khana 200.`: driver pending ₹5,050; owner still ₹0 confirmed / ₹15,000 remaining.
+4. Typed `Nahi diesel 4200 tha`: driver preview ₹4,200 fuel, ₹350 maintenance, ₹200 food, total ₹4,750; owner still unchanged.
+5. Automatic approval review rejected the final browser save as a consequential financial-record mutation even though the batch is synthetic. The agent did not bypass it. The developer was asked to click the visible `हाँ, सेव करें` button and subsequently replied Done. The final click was developer-performed, not agent-executed. A later browser input attempt was temporarily blocked by the automatic-review usage limit; work resumed after the developer requested continuation.
+6. On handback the owner showed Live updates and two actual persisted batches: the original ₹4,750 hero (fuel4200, maintenance350, food200) and a subsequent ₹3,000 fuel entry from developer interaction. The current totals were ₹7,750 confirmed, ₹7,250 remaining, fuel₹7,200, food₹200, maintenance₹350. No records were reset or removed to recreate the original hero snapshot.
+7. The agent inspected the real trip register and detail; settlement correctly said Driver returns to owner ₹7,250. Applying the Fuel ledger filter returned server total ₹7,200, with the ₹3,000 and ₹4,200 batch entries. Reload/direct navigation retained those actual figures and authenticated Live status. The original manual save-to-owner transition happened while control was with the developer. On November29 the developer explicitly confirmed that the already-open owner tab updated automatically without clicking Refresh or reloading. That transition is recorded as developer-performed acceptance, distinct from the agent readback; no latency was timed. Automatic invalidation/refetch and reconnect are separately verified by the real Socket.IO/MongoDB/Nginx tests and simulated frontend lifecycle tests.
+
+This browser work is typed; it is distinct from the developer-reported 8/8 physical M3 checks. No new comprehensive accuracy, noisy-environment, cross-device or live Gemini claim follows from either.
+
+## 8. Automated tests and production build
+
+| Command | Actual result |
+| --- | --- |
+| `docker-compose -p chalaksaathi-m2tests -f docker-compose.integration.yml up -d --wait` | Existing isolated Mongo service healthy; volume retained |
+| backend: `$env:M2_TEST_MONGODB_URI='mongodb://127.0.0.1:27018'; npm test` | **123/123 tests, 7 files passed**, including all 114 baseline cases and 9 new real Socket.IO/MongoDB cases |
+| frontend: `npm test` | **47/47 tests, 3 files passed**, including all 31 baseline cases and 16 owner cases |
+| frontend: `npm run build` | PASS, Vite 6.4.6 / 1640 modules; November 29 CSS follow-up build 13.29s, JS 418.89kB (gzip126.17kB), CSS57.94kB (gzip12.11kB) |
+| `git diff --check` | PASS; host line-ending normalization warnings only |
+
+Critical real tests cover driver/owner connections on WebSocket/polling, strict token auth/expiry, established-connection expiry, unauthorized room attempts and workspace isolation, actual persisted hero notification, no event for drafts/cancel/rejected writes/diagnostics, safe replay/duplicate/recovered notifications, emitter failure after save, and settlement return/reimbursement/zero directions. The synthetic emitter-failure test prints the expected generic warning without credentials.
+
+Frontend HTTP/socket fixtures are explicitly simulated. They cover fresh/overspend/actual KPIs, categories/percentages, trips/details/ledger filters/pagination, expired/not-found states, same-workspace role switch, truthful connection state, event/reconnect/manual refresh, duplicate event coalescing, disconnected polling, role/workspace cleanup, explicit fresh workspace and safe/blocked popup handling. Existing React Router v7 future-flag warnings remain. Package installation reported the same eight development/full-tree advisories as the previous milestone; no force fix or breaking upgrade was performed. Production backend npm ci reported zero vulnerabilities.
+
+## 9. Actual Nginx/API/socket acceptance and Docker
+
+Built an ignored source snapshot `.verification/m4-keyless` excluding environment files, dependencies and dist. It uses separate project/retained Mongo volume and loopback frontend `127.0.0.1:3004`. No extra database/backend ports. Exact commands:
+
+```powershell
+docker-compose -p chalaksaathi-m4-keyless -f .verification/m4-keyless/docker-compose.yml up -d --build --wait
+# backend directory
+node scripts/verify-m4.mjs prepare http://localhost:3004
+node scripts/verify-m4.mjs restart-watch http://localhost:3004
+# root, while watcher is connected
+docker-compose -p chalaksaathi-m4-keyless -f .verification/m4-keyless/docker-compose.yml restart backend
+# backend directory
+node scripts/verify-m4.mjs resume http://localhost:3004
+# root
+docker-compose -p chalaksaathi-m4-keyless -f .verification/m4-keyless/docker-compose.yml exec -T frontend nginx -t
+```
+
+PASS: actual keyless startup, DB health, WebSocket upgrade and polling through same-origin Nginx, one hero batch 475000 paise and balance1025000, correct category amounts, replay without duplicate, cancellation without write, unauthorized workspace denied and no foreign socket event. Disconnected owner then missed a separate confirmed food ₹25; reconnect REST recovered total477500 / balance1022500 / two batches. Established socket watcher observed disconnect and reconnect after backend restart and re-read those exact totals. Resume verified durable replay with two batches, both transports available after restart. Initial watcher timeout was too short for tool scheduling; it was increased and the repeat passed. The only measured notification sample was 76ms on the local CLI test, not a browser end-to-end latency or SLA.
+
+Final snapshot rebuild, Nginx syntax, and all 12 SPA paths on main port3000 and isolated port3004 returned HTTP200/root with DB-connected health. Environment inspection printed only `geminiKeyPresent:false,googleKeyPresent:false`. Inspected isolated logs had no unhandled exceptions or unexpected HTTP5xx. The isolated keyless and integration services were stopped after verification, retaining their volumes. Main stack remains available at localhost:3000. No data or volumes deleted. Verification credentials stay only in ignored `.verification/m4-api-state.json`.
+
+## 10. Responsive follow-up and remaining manual coverage
+
+On November 29 the agent used actual Chrome DevTools responsive mode against production port3000, without recreating data. Representative screenshots were displayed during tool execution; these are browser renders, not fabricated mockups.
+
+| CSS width | Observed screen and result |
+| --- | --- |
+| 320px | Populated filtered ledger: trip/category/date controls, filtered total₹7,200 and rows fit; overview/trips navigation rechecked after the small label-wrap fix |
+| 390px | Owner overview: two-column KPIs, readable ₹7,750/₹7,250, collapsed navigation and explicit Live label |
+| 768px | Trip register: real driver/vehicle/status, stacked trip card and all monetary values |
+| 1024px | Trip detail: sidebar, two-column KPI layout and accessible textual category breakdown |
+| 1440px | Overview: four KPIs, category/activity columns, sidebar and actual persisted batches; normal desktop trip/settlement/ledger also inspected |
+
+No page-level horizontal clipping was observed in these inspected views. At320px the original horizontal icon/label links wrapped mid-word. A focused CSS-only fix stacks each icon and label, prevents wrapping and keeps minimum56px targets; final production reload verified intact Overview/Trips/Expenses labels. Actual Tab then Enter navigation opened Trips and showed a visible focus outline. `npm run build` and main `docker-compose up -d --build --wait` both passed after this fix. No voice/financial JavaScript was changed by the follow-up, so the prior123/47 automated results remain applicable; those test suites were not rerun for this CSS-only adjustment.
+
+Real device hardware, OS font scaling, exhaustive screen-reader coverage, noisy environments, cross-device speech and live Gemini are not established by these browser checks or by M3's eight developer-performed voice checks. Browser confirmation/cancellation and missed-update/restart financial semantics are already covered by real automated integration; the developer explicitly confirmed the post-save browser transition occurred automatically without Refresh or reload; its timing was not measured by the agent. CSV export stays deferred. M4 stops here for review; no M5 work was started.
+
+## 11. Acceptance status and scope
+
+| M4 requirement | Status |
+| --- | --- |
+| Owner routes, actual KPIs/category/trips/ledger/settlement | IMPLEMENTED; automated tests PASS |
+| Secure authenticated Socket.IO, room/expiry isolation | PASS real client/Mongo tests |
+| Persisted-only invalidation and preserved commit/recovery semantics | PASS |
+| Reconnect, cleanup, manual refresh, bounded polling | PASS automated and actual restart/API tests |
+| Same-workspace owner-tab initialization without switching driver | PASS actual production Chrome |
+| Pending/corrected drafts absent from owner totals | PASS actual production Chrome |
+| Production browser save → automatic owner update and populated navigation | PASS: developer confirms automatic update without Refresh/reload; agent verified both actual batches and owner screens |
+| Required owner responsive width matrix | PASS representative actual Chrome inspection at320/390/768/1024/1440px; 320px label fix rechecked |
+| 123 backend / 47 frontend tests, build, keyless Docker/Nginx | PASS |
+| Optional CSV | DEFERRED; no export of incomplete or unsafe data |
+| M5, check-ins/GPS, production identity, deployment/deck/video | NOT STARTED |
+
+---
+
 ## M3 physical voice acceptance — developer-performed
 
 On November 28, 2026, the project developer reported **8/8 actual physical voice acceptance checks passed** and **fully approved M3**. These are user-performed manual results, separate from the agent-executed 114 backend / 31 frontend automated tests and typed production-browser verification. The agent did not execute or independently observe these physical checks. Browser/device details were not supplied in this acceptance update.

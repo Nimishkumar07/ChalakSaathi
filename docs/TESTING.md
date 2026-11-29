@@ -44,3 +44,29 @@ On November 28, 2026, the project developer reported **8/8 actual physical voice
 
 This acceptance covers these eight checks only. It does not establish comprehensive speech accuracy, noisy-environment validation, cross-device compatibility or live Gemini verification. Historical reports of tests not run by the agent remain unchanged below. The developer authorized progression to M4.
 
+
+## M4 reproducible verification
+
+Preserve M3's developer-performed 8/8 manual voice acceptance above. M4 automated checks are separate: 123 backend tests (114 baseline plus 9 actual Socket.IO/MongoDB cases) and 47 frontend tests (31 baseline plus 16 simulated owner cases). Frontend fixtures do not prove physical audio or actual persistence. The existing owner-role baseline assertion now expects the finished Fleet overview heading instead of the removed temporary-M4 notice; its workspace/authorization checks remain.
+
+Run the same dedicated MongoDB startup and backend/frontend commands above. Real-time tests use unique retained `chalaksaathi_m4_test_<uuid>` databases, real clients on loopback ephemeral HTTP ports and both WebSocket/polling transports. They verify linked roles, token/identity rejection and connection expiry, private rooms, real save notification, no pending/cancel/failed/diagnostic event, duplicate/recovered notifications, settlement directions and safe emitter failure.
+
+For an isolated keyless snapshot (see walkthrough), run from backend:
+
+```powershell
+node scripts/verify-m4.mjs prepare http://localhost:3004
+# Keep restart-watch running; restart only this isolated backend in another terminal.
+node scripts/verify-m4.mjs restart-watch http://localhost:3004
+# root, second terminal:
+docker-compose -p chalaksaathi-m4-keyless -f .verification/m4-keyless/docker-compose.yml restart backend
+# backend, after restart:
+node scripts/verify-m4.mjs resume http://localhost:3004
+```
+
+The script stores ephemeral auth only in ignored `.verification/m4-api-state.json`. It verifies hero totals, transports through Nginx, replay, cancellation, isolation, a missed-update catch-up and reconnect after restart. One local notification latency sample is informational, never an SLA. Do not commit state credentials. For the two-browser check, start a fresh explicit driver demo, use Open owner in new tab at the bottom of the driver page, keep both tabs and verify owner stays unchanged for pending/corrected drafts and refreshes after user confirmation. Do not infer a shared workspace from independently opened tabs. See walkthrough for actual observed results and outstanding browser checks.
+
+## M4 browser follow-up — November 29, 2026
+
+The developer replied Done after the required synthetic confirmation. This final save action was user-performed; the agent did not bypass automatic review. On handback the agent verified the actual populated owner UI with Live status: the ₹4,750 hero batch plus an additional ₹3,000 fuel batch, ₹7,750 confirmed and ₹7,250 remaining. Trip detail showed a server-derived ₹7,250 return estimate. The fuel filter returned ₹7,200 across the two real fuel entries. No data was cleared to reproduce a zero/hero state. On November29 the developer explicitly confirmed: the already-open owner tab updated automatically after the save, without clicking Refresh or reloading. This is developer-performed manual real-time acceptance, separate from the agent readback and automated tests. No transition latency was measured; automatic refetch/reconnect and financial semantics also have the separate real integration and simulated UI coverage above.
+
+Actual Chrome responsive inspection covered320px ledger/overview/navigation,390px overview,768px trip register,1024px trip detail and1440px overview. A small CSS-only follow-up fixes mid-word navigation wrapping at320px using stacked icon/labels and56px targets. The final production reload and actual Tab/Enter navigation passed with visible focus. `npm run build` passed in13.29s (1640 modules; JS418.89kB/gzip126.17kB, CSS57.94kB/gzip12.11kB); `docker-compose up -d --build --wait` passed. The123 backend and47 frontend passes are the recorded November28 runs; unchanged functional code did not require repeating those suites for this styling fix. Physical device, comprehensive accuracy/noise/cross-device speech and live Gemini claims remain excluded. M5 has not started.

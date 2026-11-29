@@ -4,6 +4,7 @@ import { createSessionState, processConversationTurn, formatPaiseAsRupees } from
 import { authorizedTrip, canonicalPayload, commitExpenses, executeFinancialQuery, findCommitted } from './expenses.js';
 import { requireRole } from './demoAuth.js';
 import { fail } from '../utils/http.js';
+import { notifyExpenseCreated } from '../socket/financialEvents.js';
 
 const TTL = 15 * 60000;
 const LEASE = 30000;
@@ -46,7 +47,7 @@ async function completedResponse(auth, s, batch) {
     $set: { savedBatchId: batch._id, state: 'completed', pendingAction: null, clarificationContext: null, operation: null, ...expiry() },
     $inc: { revision: 1 }, $push: { replays: { requestId: op.requestId, fingerprint: op.fingerprint, response } },
   }, { new: true, runValidators: true }).lean();
-  if (updated) return response;
+  if (updated) { notifyExpenseCreated(batch); return response; }
   // Another recovery worker may have completed and even started the next draft.
   const latest = await load(auth, s._id);
   const previous = latest.replays.find(r => r.requestId === op.requestId);

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import App from '../src/App.jsx';
 import { AUTH_KEY } from '../src/services/demoApi.js';
 
+vi.mock('socket.io-client', () => ({ io: () => ({ on() { return this; }, removeAllListeners() {}, disconnect() {}, io: { on() {}, removeAllListeners() {} } }) }));
 let server;
 let fetchMock;
 const response = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -161,7 +162,7 @@ describe('Driver product UI with simulated HTTP', () => {
   });
   it('switches to the linked owner without creating another workspace', async () => {
     await start(); fireEvent.click(screen.getByRole('button', { name: 'मालिक का दृश्य' }));
-    await screen.findByText('मालिक का अस्थायी सत्यापन दृश्य • पूरा डैशबोर्ड M4 में');
+    await screen.findByRole('heading', { name: 'Fleet overview' });
     const calls = fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth/demo'));
     expect(calls).toHaveLength(2); expect(calls[1][1].headers.Authorization).toBe('Bearer driver-token'); expect(JSON.parse(sessionStorage.getItem(AUTH_KEY)).workspaceId).toBe('workspace-test');
   });

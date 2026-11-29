@@ -46,12 +46,13 @@ router.get('/owner/trips', asyncRoute(async (req, res) => {
 router.get('/owner/dashboard', asyncRoute(async (req, res) => {
   requireRole(req.auth, 'owner');
   const trips = await Trip.find(tripScope(req.auth)).sort({ startedAt: -1 }).limit(100).lean();
-  const [summaries, vehicles, drivers, recentBatches, totalTripCount] = await Promise.all([
+  const [summaries, vehicles, drivers, recentBatches, totalTripCount, batchCount] = await Promise.all([
     Promise.all(trips.map(t => financialSummary(req.auth, t._id))),
     Vehicle.find({ workspaceId: req.auth.workspaceId, ownerId: req.auth.userId, _id: { $in: trips.map(t => t.vehicleId) } }).select('registrationNumber').lean(),
     User.find({ workspaceId: req.auth.workspaceId, ownerId: req.auth.userId, _id: { $in: trips.map(t => t.driverId) }, role: 'driver' }).select('name').lean(),
     ExpenseBatch.find({ workspaceId: req.auth.workspaceId, ownerId: req.auth.userId, tripId: { $in: trips.map(t => t._id) } }).sort({ confirmedAt: -1, _id: -1 }).limit(5).lean(),
     Trip.countDocuments(tripScope(req.auth)),
+    ExpenseBatch.countDocuments({ workspaceId: req.auth.workspaceId, ownerId: req.auth.userId, tripId: { $in: trips.map(t => t._id) } }),
   ]);
   const vehicleById = new Map(vehicles.map(v => [String(v._id), { id: v._id, registrationNumber: v.registrationNumber }]));
   const driverById = new Map(drivers.map(d => [String(d._id), { id: d._id, name: d.name }]));
@@ -62,6 +63,7 @@ router.get('/owner/dashboard', asyncRoute(async (req, res) => {
     advancePaise += s.advancePaise; totalPaise += s.totalPaise; expenseCount += s.expenseCount;
     for (const [c, value] of Object.entries(s.categoryTotals)) categoryTotals[c] = (categoryTotals[c] || 0) + value;
   }
-  res.json({ success: true, advancePaise, totalPaise, balancePaise: advancePaise - totalPaise, expenseCount, categoryTotals, trips: entries, recentBatches, activeTripCount: trips.filter(t => t.status === 'active').length, totalTripCount, truncated: totalTripCount > trips.length });
+  if (![advancePaise, totalPaise, advancePaise - totalPaise].every(Number.isSafeInteger)) throw fail(503, 'TOTAL_OUT_OF_RANGE', 'Financial total exceeds supported integer range.');
+  res.json({ success: true, batchCount, advancePaise, totalPaise, balancePaise: advancePaise - totalPaise, expenseCount, categoryTotals, trips: entries, recentBatches, activeTripCount: trips.filter(t => t.status === 'active').length, totalTripCount, truncated: totalTripCount > trips.length });
 }));
 export default router;

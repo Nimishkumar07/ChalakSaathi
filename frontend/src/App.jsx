@@ -10,7 +10,11 @@ import DriverHome from './pages/DriverHome.jsx';
 import DriverExpenses from './pages/DriverExpenses.jsx';
 import DriverTrip from './pages/DriverTrip.jsx';
 import DriverSettings from './pages/DriverSettings.jsx';
-import OwnerPreview from './pages/OwnerPreview.jsx';
+import OwnerLayout from './layouts/OwnerLayout.jsx';
+import OwnerDashboard from './pages/OwnerDashboard.jsx';
+import OwnerTrips from './pages/OwnerTrips.jsx';
+import OwnerTripDetail from './pages/OwnerTripDetail.jsx';
+import OwnerExpenses from './pages/OwnerExpenses.jsx';
 
 export default function App() {
   return (
@@ -23,7 +27,12 @@ export default function App() {
           <Route path="/driver/trip" element={<DriverTrip />} />
           <Route path="/settings" element={<DriverSettings />} />
         </Route>
-        <Route path="/owner" element={<OwnerPreview />} />
+        <Route element={<OwnerLayout />}>
+          <Route path="/owner" element={<OwnerDashboard />} />
+          <Route path="/owner/trips" element={<OwnerTrips />} />
+          <Route path="/owner/trips/:id" element={<OwnerTripDetail />} />
+          <Route path="/owner/expenses" element={<OwnerExpenses />} />
+        </Route>
         <Route path="/diagnostics/expenses" element={<ExpenseDiagnostic />} />
         <Route path="/diagnostics/speech" element={<SpeechDiagnostic />} />
         <Route path="/diagnostics/voice-engine" element={<VoiceEngineDiagnostic />} />
