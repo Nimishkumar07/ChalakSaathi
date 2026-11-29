@@ -1,5 +1,7 @@
 # ChalakSaathi — हर सफ़र का साथी
 
+[Public GitHub repository](https://github.com/Nimishkumar07/ChalakSaathi) · Reviewed release `4b60f17` · Keyless Docker public-clone verification passed.
+
 **Speak. Track. Settle.** A voice-first expense prototype for Indian commercial truck drivers and small fleet owners, built for the Scaler × Wispr Flow Build for Bharat hackathon.
 
 Cash spent on fuel, food and repairs is easy to forget between stops; later reconciliation leaves drivers and owners reconstructing a trip from incomplete notes. ChalakSaathi lets a driver record Hindi/Hinglish expenses while **safely parked**, review and correct them, and explicitly confirm a shared trip ledger. It is not intended for use while driving. This is an evaluated prototype, not a deployed fleet service or measured business outcome.
@@ -71,7 +73,7 @@ The LLM parses only. Backend authorization, strict schemas and monetary groundin
 
 **M5.2 is fully developer-approved.** Recorded agent verification: **215 backend and 64 frontend tests passed, zero failures/skips**, including real MongoDB/Socket.IO; production build and isolated keyless Docker passed. Developer-performed physical acceptance: **5/5 M5.2 checks passed**. Historical M3 8/8 physical and M4 8/8 manual approval are retained. These manual results are separate from automated fixtures; no comprehensive accuracy/noise/cross-device claim follows.
 
-M6 freezes that functional baseline and prepares a local release checkpoint, literal-clone verification and submission materials. See [current release report](docs/walkthrough.md), [test evidence](docs/TESTING.md) and [submission checklist](docs/SUBMISSION.md). Public repository URL, video, deck and optional hosting remain explicitly unverified until completed. Supplied deadline: **November 30, 2026, 11:59 PM IST**; developer must review and submit.
+M6 freezes that functional baseline and prepares a local release checkpoint, literal-clone verification and submission materials. See [current release report](docs/walkthrough.md), [test evidence](docs/TESTING.md) and [submission checklist](docs/SUBMISSION.md). Public GitHub publication and unauthenticated public-clone Docker verification passed; video, finished PDF deck and optional hosting remain outstanding. Supplied deadline: **November 30, 2026, 11:59 PM IST**; developer must review and submit.
 
 Production audit: backend zero findings; frontend two moderate React Router package findings. Current constant/backend-owned navigation and client-only rendering avoid the reviewed advisory paths; vulnerable versions remain installed. Both full development trees retain eight findings each, including high/critical development findings. See [security assessment](docs/TESTING.md#security-applicability-and-remaining-limitations) and walkthrough for IDs, scope and mitigations. Do not expose Vite/Vitest/nodemon development servers. No forced major migration was made immediately before release.
 

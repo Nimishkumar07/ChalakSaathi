@@ -14,28 +14,28 @@ Prepared November 29, 2026 (IST). Deadline supplied by developer: **November 30,
 
 **Stack/architecture:** React 19/Vite/Tailwind/Lucide; Express/Node22, Mongoose/MongoDB7, Zod, Socket.IO; optional @google/genai. Nginx serves the production SPA and proxies API/socket traffic to an internal backend. Browser speech handles capture/playback. The model is a parser only; server validation, authorization, arithmetic and writes remain deterministic.
 
-## Links — populate only after verification
+## Verified links and outstanding assets
 
 | Asset | Status |
 | --- | --- |
-| Public GitHub URL | **Pending authorization/publication**; no remote configured at initial M6 inspection |
+| Public GitHub URL | **Verified public:** [Nimishkumar07/ChalakSaathi](https://github.com/Nimishkumar07/ChalakSaathi), unauthenticated API and web HTTP200; public HTTPS clone passed |
 | Public HTTPS live URL | **Unavailable**; not deployed, optional |
 | Demo video URL | **TODO developer:** public/unlisted recording, at most 180 seconds; verify anonymously |
 | Pitch deck URL/file | **TODO developer:** text-readable PDF, at most 30 pages / 10 MB per supplied PRD; verify final dashboard limits |
 | Local evaluator app | `http://localhost:3000` after `docker compose up --build` |
-| Isolated M6 release check | `http://localhost:3008` (local only; not a public deployment URL) |
+| Isolated M6 release check | Original local clone3008; actual public-clone check **http://localhost:3009** (loopback only; neither is a public deployment URL) |
 
 ## Actual verification
 
 M5.2 frozen application baseline: `9bfe9a3`. Recorded automated evidence: **215 backend / 64 frontend passed, zero failures/skips**, real MongoDB/Socket.IO integration, production build, keyless Docker3007 and restart/replay. Full suites were not rerun for M6 documentation/verification-helper changes. M5.2 **developer-performed physical acceptance 5/5 PASS**: natural speech, malformed-money recovery, multi-turn conversation, continuing during clarification, contextual cancellation. No additional device/browser/test-date observations supplied. Historical M3 physical8/8 and M4 manual8/8 remain distinct. No new agent physical microphone/audio or rendered browser screenshots are claimed.
 
-Literal-clone verification of the M6 release commit, including both hero scenarios, is recorded with exact commands/result/ref in the current walkthrough. HTTP route-shell checks do not establish rendered UI success. A later public publication requires an additional minimal unauthenticated public clone/startup check.
+Literal-clone verification of the M6 release commit, including both hero scenarios, is recorded with exact commands/result/ref in the current walkthrough. HTTP route-shell checks do not establish rendered UI success. The subsequently authorized public publication and actual unauthenticated public-clone check both passed; details below.
 
 ## Supplied Round 2 requirement audit
 
 | Requirement | Evidence / status |
 | --- | --- |
-| Public GitHub repo | **Outstanding release/submission gate:** no remote/public URL verified |
+| Public GitHub repo | **PASS:** public URL verified without authentication; exact reviewed commit and nine reachable milestone/release commits cloned |
 | Working voice-first end-to-end prototype | Implemented; developer physical5/5 plus automated215/64 and actual local persisted flows |
 | Docker Compose and exposed app port | Committed three-service config, frontend3000; backend/Mongo internal |
 | Startup without .env/API key | Compose explicit defaults, keyless images; isolated clone result in walkthrough |
@@ -60,20 +60,55 @@ This is fictional-data demo authentication (24-hour tokens), single-instance eve
 
 **Proposed pilot, not performed:** seek consent from2 small fleet owners and5 drivers, with anonymized/fictional or explicitly authorized records, only at parked stops. Baseline1 week of usual recording, then1 week using the prototype with manual reconciliation. Proposed feasibility targets:20 supported entries per driver,100% explicit confirmation on saved entries, zero duplicate confirmed batches in reviewed samples, record median entry time and correction/clarification rates. Targets are hypotheses; no achieved savings/adoption/revenue is claimed. Measure transcription separately from parsing and confirmation, report sample size/device/network/noise, and stop/review on any financial mismatch. Do not generalize a tiny pilot to India-wide accuracy.
 
-## Public repository approval boundary
+## Public GitHub publication — authorized and verified
 
-Suggested name: **ChalakSaathi**. Suggested description: “Hindi/Hinglish voice-first trip expenses for truck drivers and small fleets, with explicit confirmation, MongoDB persistence and a live owner ledger.” Suggested topics: `hackathon`, `hindi`, `voice-interface`, `expense-tracker`, `react`, `express`, `mongodb`, `docker-compose`.
+On November29,2026 (IST), the developer approved M6 local preparation and explicitly authorized **Nimishkumar07/ChalakSaathi**, public, using reviewed release **[4b60f173f80def232894268dcc950287ac9aeaaf](https://github.com/Nimishkumar07/ChalakSaathi/commit/4b60f173f80def232894268dcc950287ac9aeaaf)**. Initial branch main was clean at that exact SHA. Both GitHub connector and local Git credential/API account checks confirmed Nimishkumar07. The authenticated repository lookup returned404 before creation. GitHub CLI was unavailable; the connector has no repository-creation/local-history-push capability, so the existing Git credential manager and GitHub REST API were used without printing or writing credentials.
 
-No owner/account was established from Git (no remote). Developer must select the GitHub owner and approve public publication after reviewing source/history/security/materials. Then, from the root, these are next steps, **not commands already executed**:
+Final prepublication review scanned124 tracked files and257 unique blobs reachable from the approved SHA: **no supported credential-pattern/known-verification-token matches; no tracked .env other than .env.example, generated dependencies/builds or verification artifacts**. `git diff --check` passed. This bounded scan is not a guarantee about arbitrary secret formats. The repository was created public with no initial files, then the exact reviewed commit and its full reachable history were pushed to main. No force push, application change or dependency upgrade occurred.
+
+**Description:** Hindi/Hinglish voice-first trip expenses for truck drivers and small fleets, with explicit confirmation, MongoDB persistence and a live owner ledger.
+
+**Topics:** docker-compose, expense-tracker, express, hackathon, hindi, hinglish, mongodb, react, voice-interface.
+
+Unauthenticated HTTP200 confirmed the public GitHub page and GitHub API (`private:false`, default branch main, expected description/topics). Credential-free clone used no helper or prompt; HEAD exactly matched4b60f173f80def232894268dcc950287ac9aeaaf and contained **nine reachable commits**. The developer must keep it public for the required evaluation period, whose exact duration should be checked on the dashboard.
+
+### Actual public-clone keyless verification
+
+A **new actual HTTPS clone** at `.verification/m6-public-clone`, not a local source copy, had no copied .env/node_modules/dist/verification credentials. Its stock evaluator Compose file remains unchanged (port3000). Only a separate local `docker-compose.public-check.yml` changed the frontend binding to127.0.0.1:3009:80. Independent project **chalaksaathi-m6-public** created its own **chalaksaathi-m6-public_mongo-data** volume. All existing data/volumes were retained. Valid lockfile npm-ci/build layers were reused: this is not a cache-free build or newly rerun full-suite claim.
+
+Commands actually executed from the developer workspace:
 
 ```powershell
-# After explicit publication approval, select your intended owner, then:
-gh repo create OWNER/ChalakSaathi --public --source=. --remote=origin
-# Set description/topics in GitHub or with gh repo edit after creating it.
-git push -u origin HEAD
+$env:GIT_TERMINAL_PROMPT='0'
+$env:GCM_INTERACTIVE='never'
+git -c credential.helper= -c core.askPass= clone --no-checkout https://github.com/Nimishkumar07/ChalakSaathi.git .verification/m6-public-clone
+git -C .verification/m6-public-clone checkout --detach 4b60f173f80def232894268dcc950287ac9aeaaf
+git -C .verification/m6-public-clone rev-parse HEAD
+git -C .verification/m6-public-clone rev-list --count HEAD
+# Generated only the separate loopback3009 verification Compose file described above.
+docker-compose -p chalaksaathi-m6-public -f .verification/m6-public-clone/docker-compose.public-check.yml up -d --build
+# Local ignored HTTP verification client; tokens kept in memory, not printed/stored.
+node .verification/m6-public/verify-public.mjs
+docker-compose -p chalaksaathi-m6-public -f .verification/m6-public-clone/docker-compose.public-check.yml ps
+docker-compose -p chalaksaathi-m6-public -f .verification/m6-public-clone/docker-compose.public-check.yml exec -T frontend nginx -t
 ```
 
-Replace OWNER; never run placeholders literally. Verify the logged-in account/organization permissions first. Verify repository visibility and links without authentication, clone the actual public URL into another new directory, build/start a separate project/volume/loopback port, and check health plus one confirmed/replayed synthetic scenario. Keep the repo public for the required evaluation period (exact period must be checked on dashboard). No public push or repo creation has occurred during M6 preparation.
+All final commands exited0. The local verification client used the documented auth/voice/summary/owner API contracts, real isolated MongoDB and actual Nginx:
+
+| Check | Actual public-clone result |
+| --- | --- |
+| Health | HTTP200, db connected; Mongo healthy; Nginx config valid |
+| Landing/direct routes | HTTP200/#root for /, /driver, /owner, /owner/expenses; HTTP shells only, not rendered-browser evidence |
+| Synthetic draft | Original hero505000 pending, corrected fuel420000 →475000 pending |
+| Before confirmation | Owner batchCount0/confirmed total0; no financial save claim |
+| Explicit confirmation | Haan save kar do returned persisted savedBatchId |
+| Persisted total | Exactly one475000-paise batch: fuel420000, maintenance35000, food20000; balance1025000 |
+| Owner agreement | Driver trip summary and linked-owner dashboard match total/balance |
+| Duplicate prevention | Same confirmation request ID/revision/transcript replay returns same batch ID; count remains1 |
+| Keyless settings | GEMINI_API_KEY/GOOGLE_API_KEY presence false, NODE_ENV production; no host backend/Mongo mapping |
+| Exposure/data | Only127.0.0.1:3009→frontend80; independent retained Mongo volume, existing data untouched |
+
+No new microphone/browser screenshots, live Gemini or public hosting validation was performed. Prior215/64 automated results and approved physical5/5 remain unchanged and were not rerun for this documentation/publication step. Public clone restart/Socket.IO checks were not repeated in this minimal test; their prior M6 local-clone evidence remains separately recorded in walkthrough. The final documentation-only update is committed/pushed after these observations; see main's newest documentation commit for its exact SHA. Publication source remains pinned to the reviewed release above.
 
 ## Optional HTTPS plan — no provisioning performed
 
@@ -85,13 +120,13 @@ After authorized deployment, test HTTPS microphone permissions, origin rejection
 
 - [x] M5.2 functional baseline approved; physical5/5 recorded separately from215/64 automated results.
 - [x] Source feature freeze, evaluator quickstart and factual submission/demo/pitch content prepared.
-- [ ] Review exact local release commit and clone evidence in walkthrough; accept documented dependency/privacy limits.
+- [x] Developer reviewed/approved M6 local release preparation and authorized public publication of the exact reviewed release.
 - [ ] Revoke the chat-exposed credential; keep optional public demo keyless.
-- [ ] Select repository owner, authorize publication, verify public URL and repeat minimal public-clone startup.
+- [x] Nimishkumar07/ChalakSaathi public publication authorized/completed; unauthenticated public URL/clone and minimal keyless startup/confirmed-save/replay checks passed.
 - [ ] Record/edit/upload actual video <=180s; check sound, permissions, no credentials/real data, public/unlisted access.
 - [ ] Render pitch as searchable-text PDF <=30 pages /10MB; inspect it and verify dashboard limits. PITCH_CONTENT.md is content only, not a finished deck/PDF.
 - [ ] Replace placeholders with verified repo/video/PDF links; live URL only if separately deployed and tested.
 - [ ] Confirm deadline/rules on official dashboard and review complete submission.
 - [ ] Developer submits before November30,2026,11:59PM IST; verify receipt. Agent has not submitted.
 
-**Mandatory submission remains incomplete until the outstanding public repository/video/PDF and developer review gates are satisfied.** No automatic submission or Round3 work is authorized.
+**Public repository publication/verification is complete. Mandatory submission remains incomplete until video/PDF, final links/rules/deadline review and developer submission are completed.** No automatic submission or Round3 work is authorized.

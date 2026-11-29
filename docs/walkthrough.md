@@ -1,3 +1,11 @@
+# M6 follow-up — authorized public GitHub publication
+
+November29,2026 (IST). Developer reviewed/approved local M6 and explicitly authorized public **[Nimishkumar07/ChalakSaathi](https://github.com/Nimishkumar07/ChalakSaathi)** from release4b60f173f80def232894268dcc950287ac9aeaaf. Account, availability, clean main and final credential/artifact review passed (124 files/257 reachable history blobs; no supported matches). Exact reviewed source and nine reachable commits were published with description/topics. Unauthenticated API/web returned200 and credential-free public clone matched the release.
+
+The separate public clone/project **chalaksaathi-m6-public**, new retained Mongo volume and loopback3009 passed keyless Docker startup, actual connected health, one explicitly confirmed475000-paise batch/1025000 balance, driver/owner agreement and duplicate prevention. Stock evaluator config remains3000; npm-ci/build cache reused. Application source/dependencies unchanged. Existing services/data/volumes preserved. Full commands/results and limitations are in [SUBMISSION.md](SUBMISSION.md#public-github-publication--authorized-and-verified). Only README/SUBMISSION/current evidence documentation changed and the authorized documentation update is committed/pushed; no infrastructure, live Gemini, new physical audio, video/PDF or hackathon submission. Prior215/64/physical5 acceptance remains separate. This update supersedes historical publication-pending statements below; video/PDF/final developer submission remain outstanding. No further development.
+
+---
+
 # M6 — release and submission preparation
 
 November 29, 2026 (IST). M6 authorized by the developer. Application source is frozen at `9bfe9a3`; no feature development or dependency migration. Literal-clone build/API/socket/restart verification passed; exact commands and outstanding submission gates are recorded below. Public publication, hosting and submission remain separate approval boundaries.
