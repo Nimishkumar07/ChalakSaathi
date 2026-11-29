@@ -372,3 +372,17 @@ Use **http://localhost:3007**, a safely parked device and fictional data. Start 
 Browser recognition can still return a single wrong but valid amount, ignore maxAlternatives or expose unhelpful confidence. This hotfix improves interpretation and recovery; it does not establish comprehensive accent/noise accuracy, cross-device reliability, offline speech or live Gemini operation. Several indistinguishable/repeated-category conflicts require a whole-utterance restatement or an unambiguous target. No live Gemini key was supplied/tested; if supplied securely later, bounded local provider smoke tests remain separate. Do not paste keys into chat or put them in frontend variables, logs or Git.
 
 **Await M5.2 developer physical acceptance before M6.** Any wrong total, saved-before-confirmation result, duplicate batch, loss of unrelated draft items or microphone/TTS feedback regression reopens the hotfix. Existing historical acceptance reports remain preserved.
+
+## M5.2 physical acceptance — developer-performed, approved
+
+Acceptance received November 29, 2026 (IST) in the M6 request. The developer explicitly reported **5/5 physical checks passed** and fully approved M5.2:
+
+| Physical check | Developer-reported result |
+| --- | --- |
+| Natural speech | PASS |
+| Malformed money recovery | PASS |
+| Multi-turn conversation | PASS |
+| Continue during clarification | PASS |
+| Contextual cancellation | PASS |
+
+These are developer-performed manual results, separate from the agent's 215 backend / 64 frontend automated passes. No additional observations, test date, device or browser details were supplied. The agent did not independently observe these checks. They do not establish comprehensive speech accuracy, noisy-environment validation, cross-device compatibility or live Gemini operation. Historical M5.1 failures and M3/M4 acceptance remain preserved. This update supersedes prior M5.2 acceptance-pending statements; **M5.2 is the approved frozen functional baseline**.

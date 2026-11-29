@@ -1,3 +1,23 @@
+# M6 — release and submission preparation
+
+November 29, 2026 (IST). M6 authorized by the developer. Application source is frozen at `9bfe9a3`; no feature development or dependency migration. Release verification results are recorded below as they complete. Public publication, hosting and submission remain separate approval boundaries.
+
+## M5.2 physical acceptance — developer-performed, approved
+
+Acceptance received November 29, 2026 (IST) in the M6 request. The developer explicitly reported **5/5 physical checks passed** and fully approved M5.2:
+
+| Physical check | Developer-reported result |
+| --- | --- |
+| Natural speech | PASS |
+| Malformed money recovery | PASS |
+| Multi-turn conversation | PASS |
+| Continue during clarification | PASS |
+| Contextual cancellation | PASS |
+
+These are developer-performed manual results, separate from the agent's 215 backend / 64 frontend automated passes. No additional observations, test date, device or browser details were supplied. The agent did not independently observe these checks. They do not establish comprehensive speech accuracy, noisy-environment validation, cross-device compatibility or live Gemini operation. Historical M5.1 failures and M3/M4 acceptance remain preserved. This update supersedes prior M5.2 acceptance-pending statements; **M5.2 is the approved frozen functional baseline**.
+
+---
+
 # ChalakSaathi — M5.2 conversational recognition recovery
 
 November 29, 2026 (IST). **Implementation and automated verification complete; developer physical acceptance pending.** Continued from commit `93d1919` and the existing M5.1 architecture. No M6, public deployment, push, submission, data reset or dependency migration was performed. Review this isolated keyless candidate at **http://localhost:3007**; prior services/volumes were preserved.
