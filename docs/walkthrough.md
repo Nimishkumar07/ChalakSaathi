@@ -1,6 +1,6 @@
 # M6 — release and submission preparation
 
-November 29, 2026 (IST). M6 authorized by the developer. Application source is frozen at `9bfe9a3`; no feature development or dependency migration. Release verification results are recorded below as they complete. Public publication, hosting and submission remain separate approval boundaries.
+November 29, 2026 (IST). M6 authorized by the developer. Application source is frozen at `9bfe9a3`; no feature development or dependency migration. Literal-clone build/API/socket/restart verification passed; exact commands and outstanding submission gates are recorded below. Public publication, hosting and submission remain separate approval boundaries.
 
 ## M5.2 physical acceptance — developer-performed, approved
 
@@ -15,6 +15,72 @@ Acceptance received November 29, 2026 (IST) in the M6 request. The developer exp
 | Contextual cancellation | PASS |
 
 These are developer-performed manual results, separate from the agent's 215 backend / 64 frontend automated passes. No additional observations, test date, device or browser details were supplied. The agent did not independently observe these checks. They do not establish comprehensive speech accuracy, noisy-environment validation, cross-device compatibility or live Gemini operation. Historical M5.1 failures and M3/M4 acceptance remain preserved. This update supersedes prior M5.2 acceptance-pending statements; **M5.2 is the approved frozen functional baseline**.
+
+## M6 literal-clone and final release verification
+
+Agent-executed November29,2026 (IST). Reviewed application baseline remains `9bfe9a3`; local release checkpoint **`32ec7505f268c2daa6188c3e994a6eb1fcaf6fc8`** includes the acceptance/docs and port-restricted release verification helper. The later evidence-only documentation commit is discoverable with `git log -1`; it does not alter application source/images. No remote/public repository has been created or pushed. No infrastructure/HTTPS deployment, video, finished PDF or submission was performed.
+
+### Exact commands and observed results
+
+```powershell
+# Root: literal local Git clone, not a source snapshot
+git clone --no-hardlinks --branch main D:/ChalakSaathi .verification/m6-clone-32ec750
+git -C .verification/m6-clone-32ec750 rev-parse HEAD
+# Output:32ec7505f268c2daa6188c3e994a6eb1fcaf6fc8
+# Before building: no copied .env/node_modules/dist/verification credentials.
+# Generated only docker-compose.verify.yml inside that disposable clone,
+# preserving stock docker-compose.yml; sole config change:
+# frontend "3000:80" -> "127.0.0.1:3008:80".
+docker-compose -p chalaksaathi-m6-clone -f .verification/m6-clone-32ec750/docker-compose.verify.yml up -d --build
+node backend/scripts/verify-m6.mjs prepare http://localhost:3008
+node backend/scripts/verify-m6.mjs restart-watch http://localhost:3008
+# While watcher connected, separate command:
+docker-compose -p chalaksaathi-m6-clone -f .verification/m6-clone-32ec750/docker-compose.verify.yml restart mongo backend
+node backend/scripts/verify-m6.mjs resume http://localhost:3008
+docker-compose -p chalaksaathi-m6-clone -f .verification/m6-clone-32ec750/docker-compose.verify.yml ps
+docker-compose -p chalaksaathi-m6-clone -f .verification/m6-clone-32ec750/docker-compose.verify.yml exec -T frontend nginx -t
+```
+
+All final commands exited0; prepare/restart-watch/resume returned PASS. Host helper uses the existing host's Node/socket.io-client dev dependency as a test client; no dependencies were copied into the clone. Docker installed frontend dependencies with npm ci and rebuilt Vite:1641 modules,3.40s,JS425.20kB/gzip128.33kB,CSS60.02kB/gzip12.45kB. Backend production npm-ci layer was cached. This is a literal source clone and real build, not a cache-free build claim. Initial sandbox Docker access was denied; approved Docker access succeeded. No failed network/audit attempt was counted as a clean pass.
+
+| Check | Actual M6 result |
+| --- | --- |
+| App/MongoDB/Nginx | PASS; actual connected DB via /api/v1/health; Mongo healthy, Nginx configuration valid |
+| Landing and direct SPA paths | HTTP200/#root for8 routes: /, /driver, /driver/expenses, /driver/trip, /settings, /owner, /owner/trips, /owner/expenses. Shell responses only; no new rendered browser evidence |
+| Original hero |505000→475000 pending; owner0 batches until explicit confirmation; exactly one475000 batch,1025000 balance; same-ID replay unchanged |
+| M5.2 multi-turn |300000→345000→365000→375000 pending; owner0/noevent before confirmation; one375000 batch,1125000 balance; category values300000/45000/30000 |
+| Actual transports/authorization | Linked-owner notification; WebSocket and polling through Nginx; unrelated workspace0 events |
+| Physical failure fixtures | All4 automated primary fixtures pass safely, including no guessing for4.500/430सौ and representative irrelevant secondary. Not new physical audio tests |
+| Repeated reads |20 query turns plus linked-owner reads, no unexpected429 |
+| Actual Mongo/backend restart | Established owner socket disconnect/reconnect passed; both confirmed scenarios and original confirmations replay without duplicates |
+| Draft recovery |320000 pending +maintenance clarification persisted; amount-only450 completes365000 pending; rejection preserves it; full cancellation leaves confirmed375000 unchanged |
+| Keyless production | Backend key-presence booleans false for GEMINI_API_KEY/GOOGLE_API_KEY; NODE_ENV production. No public backend/Mongo mappings; only127.0.0.1:3008→80 |
+| Automated suites | Recorded M5.2 **215 backend /64 frontend,0 failures/skips**, preserved, not rerun in M6; only docs and verification helper changed. New Docker production build above actually ran |
+
+The isolated project owns **chalaksaathi-m6-clone_mongo-data**; existing project services/volumes and synthetic records were preserved. Auth state is ignored `.verification/m6-api-state.json`; never commit or show it. The root evaluator command/config remains `docker compose up --build`,localhost3000; this Windows host used standalone docker-compose v5.7.1. Public-repository clone/startup remains pending until an actual public remote is authorized.
+
+### Focused release/security review
+
+Used security-audit skill guidance for bounded source/history/config/dependency review, not a comprehensive penetration test. No application/dependency changes. HTTP/Socket auth uses scoped opaque expiring tokens; roles/trips/workspaces checked server-side; socket rooms server-owned and expiry-checked. Headers permit browser same-host/port origins; Origin is not CLI authentication. Request payload16KB, bounded transcripts and schema validation retained. General public200/15min; new demo30/15min; authenticated600/min, reads240/min, voice60/min, sessions/role-switch20/min per verified identity. In-memory limits reset on process restart and do not establish distributed abuse resistance.
+
+Gemini remains rules-first, backend-only, grounded/Zod-validated, bounded-context/timeout with deterministic control authority. Anonymous diagnostics cannot use Gemini or persist. Authenticated public demo creation could still consume a configured provider budget, so release stays keyless. Logging omits authorization/transcript bodies and sensitive DB/provider details. Production runs Node server and Nginx, no Vite/Vitest/nodemon servers. Mongo/backend expose no host ports. Git/Docker ignore .env files; Docker backend copies only src and production dependencies, frontend final image only static assets/Nginx.
+
+Source/history evidence at9bfe9a3:259 unique blobs scanned with no supported secret-pattern match; seven milestone commits;64 JS/JSX/CSS application source files totaling5474 lines, excluding tests/docs/lockfiles/dependencies/generated outputs. `git log --numstat -- backend/src frontend/src` shows incremental implementation. This exceeds300 tracked implementation lines but does not independently certify authorship. Final expanded review:124 candidate files,267 reachable history blobs and two served assets had no supported secret-pattern or known-verification-token matches; local document links passed, including the dynamic owner trip HTTP shell. Application/config/dependency diff from approved baseline is empty. Clean Git checkpoint review follows; pattern checks cannot guarantee every arbitrary secret format. A chat-exposed Gemini credential was not used/copied; developer must revoke/replace it securely. No key value is recorded here; live Gemini remains **not tested**.
+
+M6 refreshed audits with npm registry access (audit files ignored under .verification/m6):
+
+| Command, each package directory | Backend | Frontend |
+| --- | --- | --- |
+| npm audit --omit=dev --json |0 findings,exit0 |2 moderate package findings,exit1 |
+| npm audit --json |8:5 moderate,1 high,2 critical;exit1 |8:5 moderate,1 high,2 critical;exit1 |
+
+No compatible/forced upgrades were attempted in M6. Previously assessed React Router6.30.6 **GHSA-wrjc-x8rr-h8h6/CVE-2026-53669** (untrusted navigation) and **GHSA-337j-9hxr-rhxg/CVE-2026-53666** (manual SSR/hydration error paths) remain unresolved. Re-inspection found constant/backend-owned routes and createRoot/BrowserRouter, no untrusted redirect input, SSR/hydration or new affected paths. Preserve the earlier full advisory IDs/version ranges/mitigations below and in TESTING. Dev toolchain high/critical findings remain real unresolved dependency findings; keep trusted dev/test runs private and plan separately tested maintenance. This is an applicability assessment, not remediation or production certification.
+
+### Changes and outstanding gates
+
+M6 files: README.md; docs/TESTING.md,walkthrough.md,IMPLEMENTATION_PLAN.md; new docs/SUBMISSION.md,DEMO_SCRIPT.md,PITCH_CONTENT.md and backend/scripts/verify-m6.mjs. No voice/financial/application modules, environment defaults, dependencies/lockfiles or default Compose configuration changed. The checkpoint was explicitly requested; no push/publication/deployment/submission occurred.
+
+**No confirmed release-blocking local functional defect was found within these checks.** Mandatory submission gates still outstanding: developer review/risk acceptance; choose GitHub owner and authorize publication; verify unauthenticated public repo and public-clone startup; record/upload actual <=180s public/unlisted video; render/review searchable PDF<=30pages/10MB (confirm dashboard requirements); replace/verify links and manually submit before supplied deadline November30,2026,11:59PM IST. Video and finished PDF are not produced by Markdown content alone. Optional hosting target/domain/budget must be approved before provisioning; live URL unavailable. Browser screenshot matrix/noise/cross-device accuracy/live Gemini remain explicit non-passed evidence gaps. No Round3 development. Final developer review is required.
 
 ---
 
