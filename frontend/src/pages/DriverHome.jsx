@@ -18,7 +18,6 @@ export default function DriverHome() {
       <div className="money-pair"><div><span>{t('advance')}</span><strong>{money(data.summary.advancePaise)}</strong></div><div><span>{t('spent')}</span><strong>{money(data.summary.totalPaise)}</strong></div></div>
       <div className="utilization-label"><span>{t('utilization')}</span><span>{data.summary.advancePaise > 0 ? `${Math.round(data.summary.totalPaise / data.summary.advancePaise * 100)}%` : '—'}</span></div>
       <progress aria-label={t('utilization')} max="100" value={data.summary.advancePaise > 0 ? Math.min(100, data.summary.totalPaise / data.summary.advancePaise * 100) : 0} />
-      <p className="vehicle-line">{t('vehicle')} · {data.vehicle?.registrationNumber || t('vehicleUnavailable')}</p>
     </section>}
     {error?.status !== 401 && <VoicePanel />}
     <section className="section-block"><div className="section-heading"><h2>{t('quick')}</h2></div><div className="quick-grid">{queries.map(([label, command]) => <button className="quick-action" key={label} disabled={blocked} onClick={() => voice.submitTranscript(command)}>{t(label)}<ArrowRight size={18} aria-hidden="true" /></button>)}</div></section>

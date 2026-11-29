@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useSpeechRecognition } from './useSpeechRecognition.js';
+import { fetchJSON } from '../services/network.js';
 import { useSpeechSynthesis } from './useSpeechSynthesis.js';
 
 /**
@@ -30,6 +31,7 @@ export function useVoiceSession({
   const revisionRef = useRef(0);
   const inFlightRef = useRef(false);
   const retryTurnRef = useRef(null);
+  const resetTurnRef = useRef(null);
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
@@ -38,8 +40,7 @@ export function useVoiceSession({
   const ensureSession = useCallback(async () => {
     if (sessionIdRef.current) return sessionIdRef.current;
 
-    const res = await fetch(`${apiBase}/sessions`, { method: 'POST', ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) });
-    const data = await res.json();
+    const { response: res, data } = await fetchJSON(`${apiBase}/sessions`, { method: 'POST', ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) });
     if (!res.ok || !data.success) {
       throw Object.assign(new Error(data?.error?.message || 'Failed to create voice session'), { status: res.status, code: data?.error?.code });
     }
@@ -51,11 +52,14 @@ export function useVoiceSession({
     return data.session.id;
   }, [apiBase, token]);
 
-  const submitTranscript = useCallback(async (transcriptText) => {
+  const submitTranscript = useCallback(async (transcriptText, details) => {
     const trimmed = transcriptText?.trim();
-    if (!trimmed || inFlightRef.current) return null;
+    if (!trimmed || inFlightRef.current || (token && (isUncertain || authExpired || sessionExpired))) return null;
+    const previousTurn = retryTurnRef.current;
+    const alternatives = details?.alternatives ?? (previousTurn?.transcript === trimmed && previousTurn.revision === revisionRef.current && previousTurn.language === language ? previousTurn.alternatives || [] : []);
 
     sttRef.current?.stopListening();
+    sttRef.current?.clearError();
     tts.stop();
     inFlightRef.current = true;
     setApiError(null);
@@ -68,22 +72,22 @@ export function useVoiceSession({
       const sid = await ensureSession();
       if (!mountedRef.current) return null;
       const previous = retryTurnRef.current;
-      const requestId = previous?.transcript === trimmed && previous?.revision === revisionRef.current && previous?.language === language
+      const requestId = previous?.transcript === trimmed && previous?.revision === revisionRef.current && previous?.language === language && JSON.stringify(previous.alternatives || []) === JSON.stringify(alternatives)
         ? previous.requestId : crypto.randomUUID();
-      retryTurnRef.current = { transcript: trimmed, revision: revisionRef.current, language, requestId };
+      retryTurnRef.current = { transcript: trimmed, revision: revisionRef.current, language, requestId, alternatives };
 
-      const res = await fetch(`${apiBase}/sessions/${sid}/turn`, {
+      const { response: res, data } = await fetchJSON(`${apiBase}/sessions/${sid}/turn`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           transcript: trimmed,
+          ...(alternatives.length ? { alternatives } : {}),
           language,
           requestId,
           revision: revisionRef.current,
         }),
       });
 
-      const data = await res.json();
       if (!mountedRef.current) return null;
       if (res.status < 500 && data?.error?.code !== 'COMMIT_IN_PROGRESS') retryTurnRef.current = null;
       if (!res.ok || !data.success) {
@@ -94,8 +98,7 @@ export function useVoiceSession({
         if (data?.error?.currentRevision !== undefined && data?.error?.code !== 'COMMIT_IN_PROGRESS') {
           // Load the changed draft before adopting its revision; never let retry
           // confirm a correction the user has not seen in the pending preview.
-          const current = await fetch(`${apiBase}/sessions/${sid}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-          const latest = await current.json();
+          const { response: current, data: latest } = await fetchJSON(`${apiBase}/sessions/${sid}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
           if (current.ok && latest.success) {
             setNeedsReview(true);
             revisionRef.current = latest.session.revision;
@@ -139,8 +142,11 @@ export function useVoiceSession({
 
       return data;
     } catch (err) {
-      setErrorInfo({ status: err.status, code: err.code || 'NETWORK_UNCERTAIN' });
+      setErrorInfo({ status: err.status, code: err.code || 'NETWORK_UNCERTAIN', retryAfterSeconds: err.retryAfterSeconds });
       if (err.status === 401) setAuthExpired(true);
+      else if (err.status === 429) {
+        if (err.code === 'SESSION_TURN_LIMIT') setSessionExpired(true);
+      }
       else if (token && sessionIdRef.current) setIsUncertain(true);
       setApiError(err.message);
       setUiState('error');
@@ -148,12 +154,12 @@ export function useVoiceSession({
     } finally {
       inFlightRef.current = false;
     }
-  }, [apiBase, language, autoSpeak, ensureSession, tts, token, responseLanguage]);
+  }, [apiBase, language, autoSpeak, ensureSession, tts, token, responseLanguage, isUncertain, authExpired, sessionExpired]);
 
   const stt = useSpeechRecognition({
     language,
-    onFinalTranscript: (transcript) => {
-      submitTranscript(transcript);
+    onFinalTranscript: (transcript, _confidence, details) => {
+      submitTranscript(transcript, details);
     },
   });
 
@@ -188,22 +194,28 @@ export function useVoiceSession({
 
   const resetSession = useCallback(async () => {
     if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setUiState('processing');
+    try {
     stt.stopListening();
     tts.stop();
     stt.resetTranscript();
 
     if (sessionIdRef.current) {
       try {
-        const res = await fetch(`${apiBase}/sessions/${sessionIdRef.current}`, { method: 'DELETE', ...(token ? { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ revision: revisionRef.current, requestId: crypto.randomUUID() }) } : {}) });
+        const key = `${sessionIdRef.current}:${revisionRef.current}`;
+        if (resetTurnRef.current?.key !== key) resetTurnRef.current = { key, requestId: crypto.randomUUID() };
+        const { response: res } = await fetchJSON(`${apiBase}/sessions/${sessionIdRef.current}`, { method: 'DELETE', ...(token ? { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ revision: revisionRef.current, requestId: resetTurnRef.current.requestId }) } : {}) });
         if (!res.ok) throw new Error('Session was not reset. Refresh its state and retry.');
       } catch (err) {
-        setApiError(err.message);
+        setApiError(err.message); setUiState('error');
+        setErrorInfo({ status: err.status, code: err.code, retryAfterSeconds: err.retryAfterSeconds });
         return false;
       }
     }
 
     sessionIdRef.current = null;
-    retryTurnRef.current = null;
+    retryTurnRef.current = null; resetTurnRef.current = null;
     revisionRef.current = 0;
     setSessionId(null);
     setRevision(0);
@@ -216,6 +228,7 @@ export function useVoiceSession({
     setNeedsReview(false);
     setUiState('idle');
     return true;
+    } finally { inFlightRef.current = false; }
   }, [apiBase, stt, tts, token]);
 
   const restoreSession = useCallback(async (id = sessionIdRef.current) => {
@@ -225,8 +238,7 @@ export function useVoiceSession({
     setSessionId(id);
     setUiState('processing');
     try {
-      const res = await fetch(`${apiBase}/sessions/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      const data = await res.json();
+      const { response: res, data } = await fetchJSON(`${apiBase}/sessions/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!mountedRef.current) return null;
       if (!res.ok || !data.success) throw Object.assign(new Error(data?.error?.message || 'Cannot recover session.'), { status: res.status, code: data?.error?.code });
       const state = data.session;
@@ -242,11 +254,11 @@ export function useVoiceSession({
       setApiError(null); setErrorInfo(null); setUiState('idle');
       return state;
     } catch (err) {
-      setApiError(err.message); setErrorInfo({ code: err.code, status: err.status });
+      setApiError(err.message); setErrorInfo({ code: err.code, status: err.status, retryAfterSeconds: err.retryAfterSeconds });
       if (err.status === 401) setAuthExpired(true);
       else if (err.status === 404 || err.code === 'SESSION_EXPIRED') {
         setSessionExpired(true); setIsUncertain(false); sessionIdRef.current = null; setSessionId(null); setTurnResult(null);
-      } else if (token) setIsUncertain(true);
+      } else if (token && err.status !== 429) setIsUncertain(true);
       setUiState('error');
       return null;
     }

@@ -8,3 +8,19 @@ M4 (3–4h): owner dashboard, ledger, settlement, polling or sockets. Gate: same
 M5 (2–3h): automated tests, browser manual checks, authorization, clean Docker startup and persistence. Gate: report evidence and remaining limitations.
 M6 (3–4h): README, public repo preparation, pitch deck content, demo script, optional deploy. Gate: verify links and limits; user submits.
 Do not start next milestone without approval. If time runs short cut P1/P2, not voice, confirmation, persistence or Docker. No destructive commands on existing data.
+
+## Current status — November 29, 2026 (IST)
+
+| Milestone | Status and gate |
+| --- | --- |
+| M0–M2 | Approved; historical reports retained in walkthrough |
+| M3 | Approved; developer performed 8/8 physical voice checks on November 28 |
+| M4 | Approved; developer reported 8/8 manual acceptance, including automatic owner update without Refresh/reload |
+| M5 | **Conditionally complete; awaiting explicit developer acceptance.** 131 backend + 54 frontend tests passed, zero skips; production build, isolated keyless Docker on 3005, exact Hindi hero, real MongoDB/Socket.IO and restart/replay passed. No confirmed release-blocking local defect remains. Remaining responsive screenshots/browser coverage and six targeted physical regression checks are listed in TESTING.md; browser automation was rejected because the current URL could not be verified. Two moderate frontend production router findings and separate dev-toolchain findings remain documented. Missing screenshots are an evidence gap, not a fabricated pass. |
+| M6 | **Not started / approval required.** Public repository, HTTPS deployment decision/validation, demo video, pitch deck and final submission remain future authorized work. |
+
+The supplied submission deadline is November 30, 2026, 11:59 PM IST. Do not use the original planning estimates above as completed-work claims. Existing M3/M4 approvals remain separate from M5 regression acceptance. No commit, push, deployment, volume deletion or submission was performed for M5. See walkthrough.md for the final implementation, command/results, advisory applicability and scope limitations.
+
+## M5.1 hotfix status — November 29, 2026 (IST)
+
+After developer-reported M5 targeted acceptance, exploratory voice/429 issues triggered M5.1. **Implementation and automated gates complete; targeted physical acceptance pending.** Final results: 179 backend/63 frontend passes, zero failures/skips; production build and separate keyless Docker on 3006 pass. Sustained 20 cycles (40 voice-equivalent turns + 160 linked reads) had no unexpected 429; a separate bounded replay test confirmed rate protection/Retry-After and one actual batch. Natural Hindi, contextual cancellation, partial recovery and alternatives retain existing financial safeguards. See TESTING.md and walkthrough.md for evidence, changed contracts and remaining device/provider limitations. M6 remains not started; no public deployment, push, submission or data deletion was performed.

@@ -52,28 +52,45 @@ export function DriverProvider({ children }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const generation = useRef(0);
+  const refreshRef = useRef(null);
+  const lastBatch = useRef(null);
   const voice = useVoiceSession({ apiBase: '/api/v1/voice', token: auth.token, language: preferences.recognitionLanguage, responseLanguage: 'hi-IN', autoSpeak: preferences.autoSpeak });
   const { restoreSession } = voice;
   const storageKey = voiceStorageKey(auth.workspaceId);
-  const refresh = useCallback(async () => {
-    const current = ++generation.current;
-    setLoading(true); setError(null);
-    try {
-      const active = await demoApi(auth, '/trips/active');
-      const [summary, history] = await Promise.all([
-        demoApi(auth, `/trips/${active.trip._id}/summary`),
-        demoApi(auth, `/trips/${active.trip._id}/expenses?limit=5`),
-      ]);
-      if (generation.current === current) setData({ trip: active.trip, vehicle: active.vehicle, summary, history });
-    } catch (err) { if (generation.current === current) setError(err); }
-    finally { if (generation.current === current) setLoading(false); }
+  const refresh = useCallback(() => refreshRef.current?.(), []);
+  useEffect(() => {
+    let alive = true, running = false, queued = false;
+    let controller;
+    setData(null);
+    async function run() {
+      if (!alive) return;
+      if (running) { queued = true; return; }
+      running = true; controller = new AbortController();
+      setLoading(true); setError(null);
+      try {
+        const options = { signal: controller.signal };
+        const active = await demoApi(auth, '/trips/active', options);
+        const [summary, history] = await Promise.all([
+          demoApi(auth, `/trips/${active.trip._id}/summary`, options),
+          demoApi(auth, `/trips/${active.trip._id}/expenses?limit=5`, options),
+        ]);
+        if (alive) setData({ trip: active.trip, vehicle: active.vehicle, summary, history });
+      } catch (err) { if (alive && err.name !== 'AbortError') { setError(err); if (err.status === 429) queued = false; } }
+      finally {
+        running = false;
+        if (alive) { setLoading(false); if (queued) { queued = false; run(); } }
+      }
+    }
+    refreshRef.current = run; run();
+    return () => { alive = false; controller?.abort(); refreshRef.current = null; };
   }, [auth]);
-  useEffect(() => { setData(null); refresh(); return () => { generation.current++; }; }, [refresh]);
   useEffect(() => { const id = sessionStorage.getItem(storageKey); if (id) restoreSession(id); }, [storageKey, restoreSession]);
   useEffect(() => { if (voice.sessionId) sessionStorage.setItem(storageKey, voice.sessionId); }, [voice.sessionId, storageKey]);
   useEffect(() => { if (voice.sessionExpired) sessionStorage.removeItem(storageKey); }, [voice.sessionExpired, storageKey]);
   useEffect(() => { voice.tts.setPreferredVoiceName(preferences.voiceName); }, [preferences.voiceName, voice.tts.setPreferredVoiceName]);
-  useEffect(() => { if (voice.turnResult) refresh(); }, [voice.turnResult, refresh]);
+  useEffect(() => {
+    const batch = voice.turnResult?.savedBatchId;
+    if (batch && batch !== lastBatch.current) { lastBatch.current = batch; refresh(); }
+  }, [voice.turnResult?.savedBatchId, refresh]);
   return <DriverContext.Provider value={{ data, loading, error, refresh, voice, auth }}>{children}</DriverContext.Provider>;
 }

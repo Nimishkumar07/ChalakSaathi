@@ -8,10 +8,10 @@ export function useOwnerResource(load, { live = false, version = 0 } = {}) {
   const refresh = useCallback(() => runRef.current?.(), []);
   useEffect(() => {
     let alive = true, running = false, queued = false, unauthorized = false;
-    let controller;
+    let controller, retryAt = 0;
     setState({ data: null, loading: true, error: null, updatedAt: null });
     async function run() {
-      if (!alive || unauthorized) return;
+      if (!alive || unauthorized || Date.now() < retryAt) return;
       if (navigator.onLine === false) { setOffline(true); setState(s => ({ ...s, loading: false })); return; }
       if (running) { queued = true; return; }
       running = true; controller = new AbortController();
@@ -22,6 +22,7 @@ export function useOwnerResource(load, { live = false, version = 0 } = {}) {
       } catch (error) {
         if (alive && error.name !== 'AbortError') {
           unauthorized = error.status === 401 || error.status === 403;
+          if (error.status === 429) { retryAt = error.retryAt || Date.now() + 30000; queued = false; }
           setState(s => ({ ...s, loading: false, error }));
         }
       } finally {

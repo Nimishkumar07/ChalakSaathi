@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { MAX_BATCH_ITEMS } from './schemas/intentSchema.js';
 import { routeVoiceTranscript } from './providers/providerRouter.js';
+import { alternativesDisagree } from './parsers/recognitionAlternatives.js';
 
 export const SESSION_STATES = {
   IDLE: 'idle',
@@ -69,7 +70,7 @@ export async function processConversationTurn(session, turnInput, deps = {}) {
 }
 
 async function processTurn(session, turnInput, deps = {}) {
-  const { transcript, requestId, revision } = turnInput;
+  const { transcript, requestId, revision, alternatives } = turnInput;
   const { actionExecutor = null, routerOptions = {} } = deps;
 
   // 1. Check expiry
@@ -85,7 +86,7 @@ async function processTurn(session, turnInput, deps = {}) {
   replayCaches.set(session, cache);
   if (cache.has(requestId)) {
     const cached = cache.get(requestId);
-    if (cached.transcript !== transcript) return { ok: false, statusCode: 409, error: { code: 'REQUEST_ID_CONFLICT', message: 'Request ID was already used for another transcript.' } };
+    if (cached.transcript !== transcript || cached.alternatives !== JSON.stringify(alternatives || [])) return { ok: false, statusCode: 409, error: { code: 'REQUEST_ID_CONFLICT', message: 'Request ID was already used for another transcript.' } };
     return { ok: true, statusCode: 200, session, result: { ...structuredClone(cached.result), replayed: true } };
   }
 
@@ -110,9 +111,12 @@ async function processTurn(session, turnInput, deps = {}) {
     state: session.state,
     pendingItems: session.pendingAction?.expenses || [],
     missingField: session.clarificationContext?.field,
+    missingCategory: session.clarificationContext?.category,
   };
 
-  const routed = await routeVoiceTranscript(transcript, context, routerOptions);
+  const disagreement = alternativesDisagree(transcript, alternatives, context);
+  const routed = await routeVoiceTranscript(transcript, context, disagreement ? { allowGemini: false } : routerOptions);
+  if (disagreement) routed.intentData = { ...routed.intentData, intent: 'UNKNOWN', ambiguities: [{ type: 'AMBIGUOUS_AMOUNT', message: 'आवाज़ के विकल्पों में रकम या बात अलग मिली। श्रेणी और रकम फिर बताइए, या लिखकर जाँचें।' }] };
   const { provider, normalizedTranscript, intentData, fallbackReason } = routed;
 
   // 5. Execute deterministic state transition
@@ -147,7 +151,7 @@ async function processTurn(session, turnInput, deps = {}) {
   };
 
   session.lastResponse = structuredClone(responsePayload);
-  if (requestId) cache.set(requestId, { transcript, result: structuredClone(responsePayload) });
+  if (requestId) cache.set(requestId, { transcript, alternatives: JSON.stringify(alternatives || []), result: structuredClone(responsePayload) });
 
 
   return {
@@ -164,7 +168,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
   // Handle explicit ambiguities first
   if (ambiguities && ambiguities.length > 0 && intent !== 'CORRECT_EXPENSE') {
     return {
-      responseText: ambiguities[0].message || 'कृपया स्पष्ट बोलें, मुझे पूरी बात समझ नहीं आई।',
+      responseText: ambiguities[0].type === 'AMBIGUOUS_AMOUNT' ? (ambiguities[0].message.startsWith('आवाज़') ? ambiguities[0].message : 'रकम ठीक से समझ नहीं आई। श्रेणी और रकम फिर से बताइए।') : ambiguities[0].type === 'AMBIGUOUS_CATEGORY' ? 'ये पैसे किस चीज़ में खर्च हुए? डीजल, खाना, टोल या मरम्मत बताइए।' : 'पूरी बात समझ नहीं आई। खर्च की श्रेणी और रकम फिर बताइए। आपकी पिछली सूची नहीं बदली है।',
       error: ambiguities[0].message,
     };
   }
@@ -172,8 +176,18 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
   switch (intent) {
     case 'ADD_EXPENSE': {
       if (missingFields.length > 1 || (missingFields.length && expenses.length)) {
+        // Retain a mixed utterance outside the confirmable list until its one
+        // missing field is resolved. Existing pending items remain unchanged.
+        if (missingFields.length === 1 && !session.clarificationContext && (session.pendingAction?.expenses.length || 0) + expenses.length + 1 <= MAX_BATCH_ITEMS) {
+          if (!session.pendingAction) session.commitId = crypto.randomUUID();
+          session.clarificationContext = { ...missingFields[0], deferredItems: expenses };
+          session.state = SESSION_STATES.CLARIFYING;
+          session.revision += 1;
+          return { responseText: expenses.map(e => `${CATEGORY_LABELS_HI[e.category]} ${formatPaiseAsRupees(e.amountPaise)} रुपये समझे हैं, अभी सेव नहीं हुए। `).join('') + 'पूरी सूची से पहले एक जानकारी चाहिए। ' + (missingFields[0].field === 'amount' ? `${CATEGORY_LABELS_HI[missingFields[0].category]} में कितने रुपये लगे?` : 'ये पैसे किस चीज़ में खर्च हुए?'), error: 'Incomplete draft retained for clarification.' };
+        }
         return { responseText: 'कुछ खर्च अधूरे हैं। कृपया प्रत्येक खर्च की श्रेणी और रकम अलग-अलग बताएं।', error: 'Incomplete multi-expense command; draft unchanged.' };
       }
+      if (session.clarificationContext) return { responseText: 'पहले अधूरी रकम या श्रेणी बताइए। सूची रद्द करनी हो तो रहने दो बोलें।', error: 'Clarification is still pending.' };
       // Check if missing amount or category
       if (missingFields && missingFields.length > 0 && expenses.length === 0) {
         if (!session.pendingAction && !session.clarificationContext) session.commitId = crypto.randomUUID();
@@ -226,9 +240,10 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
         };
       }
 
-      if ((session.pendingAction?.expenses.length || 0) >= MAX_BATCH_ITEMS) return { responseText: 'एक बार में अधिकतम 20 खर्च बोलें।', error: 'Batch item limit exceeded.' };
       const ctx = session.clarificationContext;
+      if ((session.pendingAction?.expenses.length || 0) + (ctx.deferredItems?.length || 0) >= MAX_BATCH_ITEMS) return { responseText: 'एक बार में अधिकतम 20 खर्च बोलें।', error: 'Batch item limit exceeded.' };
       const mf = missingFields?.[0];
+      if ((ctx.category && mf?.category && ctx.category !== mf.category) || (ctx.amountPaise && mf?.amountPaise && ctx.amountPaise !== mf.amountPaise)) return { responseText: 'अधूरे खर्च की जानकारी अलग मिली। उसी खर्च की श्रेणी और रकम फिर बताइए।', error: 'Conflicting clarification.' };
       const category = ctx.category || mf?.category;
       const amountPaise = ctx.amountPaise || mf?.amountPaise;
 
@@ -246,7 +261,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
         amountPaise,
         description: '',
       };
-      const merged = [...existingItems, newItem];
+      const merged = [...existingItems, ...(ctx.deferredItems || []).map(e => ({ ...e, id: crypto.randomUUID() })), newItem];
       const totalPaise = merged.reduce((sum, item) => sum + item.amountPaise, 0);
 
       session.pendingAction = { expenses: merged, totalPaise };
@@ -260,7 +275,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
     case 'CORRECT_EXPENSE': {
       if (ambiguities && ambiguities.length > 0) {
         return {
-          responseText: ambiguities[0].message,
+          responseText: 'किस खर्च को बदलना है? उस खर्च की श्रेणी और सही रकम फिर बताइए।',
           error: ambiguities[0].message,
         };
       }
@@ -311,8 +326,9 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
 
       const totalPaise = items.reduce((sum, item) => sum + item.amountPaise, 0);
       session.pendingAction = { expenses: items, totalPaise };
-      session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+      session.state = session.clarificationContext ? SESSION_STATES.CLARIFYING : SESSION_STATES.AWAITING_CONFIRMATION;
       session.revision += 1;
+      if (session.clarificationContext) return { responseText: 'सुधार हो गया। अधूरे खर्च की रकम या श्रेणी भी बताइए।' };
 
       return { responseText: buildConfirmationText(items, totalPaise, { correctedItems: items.filter(i => corrections.some(c => c.targetItemId === i.id || c.targetCategory === i.category)) }) };
     }
@@ -336,13 +352,15 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
       session.revision += 1;
       if (items.length === 0) {
         session.pendingAction = null;
-        session.state = SESSION_STATES.IDLE;
+        session.state = session.clarificationContext ? SESSION_STATES.CLARIFYING : SESSION_STATES.IDLE;
+        if (session.clarificationContext) return { responseText: 'वह खर्च हटा दिया। अधूरे खर्च की जानकारी अभी बाकी है।' };
         return { responseText: 'सभी लंबित खर्च हटा दिए गए हैं।' };
       }
 
       const totalPaise = items.reduce((sum, item) => sum + item.amountPaise, 0);
       session.pendingAction = { expenses: items, totalPaise };
-      session.state = SESSION_STATES.AWAITING_CONFIRMATION;
+      session.state = session.clarificationContext ? SESSION_STATES.CLARIFYING : SESSION_STATES.AWAITING_CONFIRMATION;
+      if (session.clarificationContext) return { responseText: 'वह खर्च हटा दिया। अधूरे खर्च की रकम या श्रेणी बताइए।' };
       return { responseText: buildConfirmationText(items, totalPaise) };
     }
 
@@ -400,6 +418,7 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
 
     case 'CANCEL': {
       const hadPending = Boolean(session.pendingAction || session.clarificationContext);
+      if (!hadPending) return { responseText: 'अभी कोई लंबित खर्च नहीं है। सेव किया हिसाब नहीं बदला है।' };
       session.pendingAction = null;
       session.clarificationContext = null;
       session.state = SESSION_STATES.CANCELLED;

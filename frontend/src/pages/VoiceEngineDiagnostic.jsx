@@ -46,7 +46,7 @@ export default function VoiceEngineDiagnostic() {
             <div>
               <h1 className="text-xl font-bold">Voice Engine Diagnostics (M1)</h1>
               <p className="text-xs text-slate-muted">
-                Real STT/TTS + Backend Normalizer, Rules/Gemini Router &amp; State Machine
+                Real STT/TTS + Backend Normalizer, Rules Provider &amp; State Machine
               </p>
             </div>
           </div>
@@ -67,7 +67,7 @@ export default function VoiceEngineDiagnostic() {
           <Database className="w-4 h-4 text-amber-dark shrink-0 mt-0.5" />
           <span>
             <strong>M1 Diagnostic Mode:</strong> Connected to the live backend conversation engine.
-            Database expense persistence is intentionally disabled until M2 — confirmations will report dry-run status rather than claiming records were saved.
+            This anonymous diagnostic uses deterministic rules only and never saves expenses. Confirmations report dry-run status. Use the authenticated driver demo for real demo persistence.
           </span>
         </div>
 

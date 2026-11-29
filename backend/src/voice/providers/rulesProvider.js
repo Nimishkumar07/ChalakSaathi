@@ -1,5 +1,5 @@
 import { normalizeTranscript } from '../parsers/transcriptNormalizer.js';
-import { parseHindiMoneyToPaise } from '../parsers/hindiNumberParser.js';
+import { parseHindiMoneyToPaise, isMoneyToken } from '../parsers/hindiNumberParser.js';
 import { validateProviderOutput } from '../schemas/intentSchema.js';
 
 /**
@@ -8,7 +8,7 @@ import { validateProviderOutput } from '../schemas/intentSchema.js';
 const CATEGORY_SYNONYMS = {
   fuel: ['डीजल', 'पेट्रोल', 'सीएनजी', 'ईंधन', 'तेल', 'diesel', 'petrol', 'cng', 'fuel'],
   toll: ['टोल', 'नाका', 'फास्टैग', 'पर्ची', 'toll', 'fastag', 'naka'],
-  food: ['खाना', 'खाने', 'चाय', 'नाश्ता', 'पानी', 'रोटी', 'भोजन', 'ढाबा', 'khana', 'chai', 'nashta', 'food', 'water', 'dhaba', 'meal'],
+  food: ['खाना', 'खाने', 'चाय', 'नाश्ता', 'पानी', 'रोटी', 'भोजन', 'ढाबा', 'ढाबे', 'khana', 'chai', 'nashta', 'food', 'water', 'dhaba', 'meal'],
   maintenance: ['पंचर', 'मरम्मत', 'रिपेयर', 'मैकेनिक', 'सर्विस', 'टायर', 'बैटरी', 'puncture', 'repair', 'mechanic', 'service', 'tyre', 'tire', 'maintenance'],
   loading: ['लोडिंग', 'अनलोडिंग', 'मजदूरी', 'हम्माली', 'मजदूर', 'loading', 'unloading', 'labour', 'labor', 'hammali'],
   parking: ['पार्किंग', 'पर्ची', 'खड़ा', 'parking'],
@@ -79,6 +79,11 @@ export function parseWithRules(rawTranscript, context = {}) {
 
   const controlText = normalized.replace(/[,!?]/g, ' ').replace(/\s+/g, ' ').trim();
 
+  const pending = context.state === 'awaiting_confirmation' || (context.pendingItems?.length > 0 && !context.state);
+  const clarifying = context.state === 'clarifying';
+  if (/^(?:नहीं|नही|ना|nahi|nahin|no|अभी नहीं|मत लिखो)$/i.test(controlText)) return buildValidated({ intent: pending || clarifying ? 'CANCEL' : 'UNKNOWN', confidence: 1 });
+  if (pending && /^(?:कर दो|kar do)$/i.test(controlText)) return buildValidated({ intent: 'CONFIRM', confidence: 1 });
+
   // 1. Exact Confirmation / Cancellation / Help checks (must match whole utterance)
   if (CONFIRM_PATTERNS.some((p) => p.test(controlText))) {
     return buildValidated({ intent: 'CONFIRM', confidence: 1 });
@@ -102,7 +107,7 @@ export function parseWithRules(rawTranscript, context = {}) {
 
   // 3. Clarification follow-up (when session is in 'clarifying' state)
   if (context.state === 'clarifying') {
-    const clarifyResult = tryParseClarification(normalized);
+    const clarifyResult = tryParseClarification(normalized, context);
     if (clarifyResult) {
       return buildValidated(clarifyResult);
     }
@@ -112,10 +117,10 @@ export function parseWithRules(rawTranscript, context = {}) {
   // e.g., "नहीं डीजल 4200 था" or "डीजल 4200 कर दो"
   if (
     (context.state === 'awaiting_confirmation' || (context.pendingItems && context.pendingItems.length > 0)) &&
-    (CORRECTION_MARKERS.test(normalized) || /(?:हटा|hata|remove|delete|निकाल|nikaal)/i.test(normalized)) &&
-    !hasMultipleDistinctCategories(normalized)
+    (CORRECTION_MARKERS.test(controlText) || /(?:हटा|hata|remove|delete|निकाल|nikaal)/i.test(controlText)) &&
+    !hasMultipleDistinctCategories(controlText)
   ) {
-    const correctionResult = tryParseCorrection(normalized, context.pendingItems || []);
+    const correctionResult = tryParseCorrection(controlText, context.pendingItems || []);
     if (correctionResult) {
       return buildValidated(correctionResult);
     }
@@ -154,6 +159,9 @@ function buildValidated(payload) {
 function tryParseQuery(text) {
   const lower = text.toLowerCase();
 
+  // Remaining advance is a balance query, not the original assigned advance.
+  if (/(?:कितने?\s+पैसे\s+बचे|कितने\s+पैसे\s+बचे|कितना.*(?:बचा|बाकी)|पैसा.*बाकी|paise.*bache|kitna.*bacha|kitna.*baaki)/i.test(lower)) return { intent: 'QUERY_BALANCE', confidence: 0.95 };
+
   // Balance / advance query
   if (/(?:kitna\s+paisa\s+bacha|कितना\s+पैसा\s+बचा|balance|बचा\s+है|bacha\s+hai|baki\s+paisa|बाकी\s+पैसा|advance|एडवांस)/i.test(lower)) {
     return { intent: 'QUERY_BALANCE', ...(/advance|एडवांस/i.test(lower) ? { queryFilters: { metric: 'advance' } } : {}), confidence: 0.95 };
@@ -178,9 +186,12 @@ function tryParseQuery(text) {
   return null;
 }
 
-function tryParseClarification(text) {
-  const amountPaise = parseHindiMoneyToPaise(text);
+function tryParseClarification(text, context) {
   const category = findFirstCategory(text);
+  const amountPaise = category ? extractMonetaryAmountWithSelfCorrection(text) : parseHindiMoneyToPaise(text);
+  if (category && amountPaise !== null && (!context.missingCategory || context.missingCategory === category)) {
+    return { intent: 'PROVIDE_MISSING_INFO', missingFields: [{ field: 'category', category, amountPaise }], confidence: 0.95 };
+  }
 
   if (amountPaise !== null && !category) {
     return {
@@ -307,6 +318,7 @@ function tryParseExpenses(text) {
     if (category && amountPaise !== null) {
       expenses.push({ category, amountPaise, description: '' });
     } else if (category && amountPaise === null) {
+      if (monetaryTokens(clause).some(token => !isMoneyToken(token))) unresolvedFragments.push(clause);
       // Check if clause had an invalid/oversized number
       if (/\d/.test(clause)) {
         ambiguities.push({
@@ -394,11 +406,13 @@ function extractMonetaryAmountWithSelfCorrection(clause) {
 /**
  * Strips category keywords and filler verbs from a clause and parses the monetary amount.
  */
-function extractMonetaryAmountFromClause(clause) {
+function monetaryTokens(clause) {
   // Remove known category words and common Hindi/Hinglish filler words
   const fillerWords = new Set([
     'में', 'mein', 'me', 'ka', 'ke', 'ki', 'का', 'के', 'की',
     'लगे', 'लगा', 'lage', 'laga', 'हुए', 'हुआ', 'hue', 'hua',
+    'भरवाया', 'भराया', 'डलवाया', 'बनवाने', 'बनवाया', 'खर्च', 'खर्चा', 'रकम', 'बदलकर',
+    'bharwaya', 'dalwaya', 'banwane', 'banwaya', 'kharch', 'kharcha',
     'था', 'थी', 'थे', 'tha', 'thi', 'the',
     'है', 'हैं', 'hai', 'hain',
     'पर', 'par', 'pe', 'पे', 'को', 'ko',
@@ -407,7 +421,7 @@ function extractMonetaryAmountFromClause(clause) {
     'for', 'on', 'spent', 'paid', 'rs', 'inr',
   ]);
 
-  const tokens = clause
+  const tokens = clause.replace(/(?:^|\s)(?:कर\s+दो|kar\s+do)(?=\s|$)/gi, ' ')
     .split(/\s+/)
     .map((t) => t.replace(/[!?]|[.,]$/g, ''))
     .filter(Boolean)
@@ -416,6 +430,11 @@ function extractMonetaryAmountFromClause(clause) {
       return !SYNONYM_TO_CATEGORY.has(lower) && !fillerWords.has(lower);
     });
 
+  return tokens;
+}
+
+function extractMonetaryAmountFromClause(clause) {
+  const tokens = monetaryTokens(clause);
   if (tokens.length === 0) return null;
 
   // Try parsing the entire remaining token sequence first (e.g. "साढ़े चार सौ", "डेढ़ हजार", "3000")

@@ -15,7 +15,7 @@ export function CategoryIcon({ category }) {
 export function LoadingState() { const { t } = usePreferences(); return <div className="product-state" role="status"><LoaderCircle className="loading-spinner" aria-hidden="true" /><p>{t('loading')}</p></div>; }
 export function ErrorState({ error, retry }) {
   const { t } = usePreferences();
-  return <div className="product-error" role="alert"><AlertCircle aria-hidden="true" /><div><p>{error?.status === 401 ? t('authExpired') : t('loadError')}</p>{retry && error?.status !== 401 && <button className="button secondary" onClick={retry}>{t('retry')}</button>}{error?.status === 401 && <Link className="button secondary" to="/">{t('landing')}</Link>}</div></div>;
+  return <div className="product-error" role="alert"><AlertCircle aria-hidden="true" /><div><p>{error?.status === 401 ? t('authExpired') : error?.status === 429 ? error.message : t('loadError')}</p>{retry && error?.status !== 401 && <button className="button secondary" onClick={retry}>{t('retry')}</button>}{error?.status === 401 && <Link className="button secondary" to="/">{t('landing')}</Link>}</div></div>;
 }
 export function EmptyExpenses() { const { t } = usePreferences(); return <div className="empty-state"><ReceiptText size={34} aria-hidden="true" /><p>{t('noExpenses')}</p><span>{t('noExpensesHint')}</span></div>; }
 export function ExpenseRows({ batch }) {

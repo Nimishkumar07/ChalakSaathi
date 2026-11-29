@@ -54,6 +54,15 @@ suite('Real authenticated Socket.IO and MongoDB integration', () => {
       expect(socket.io.engine.transport.name).toBe(transport);
     }
   });
+  it('rejects foreign browser origins for both websocket and polling handshakes', async () => {
+    const { owner } = await pair();
+    for (const transport of ['websocket', 'polling']) {
+      const socket = connect(owner.token, { transports: [transport], extraHeaders: { Origin: 'https://foreign.example' } });
+      await once(socket, 'connect_error'); expect(socket.connected).toBe(false);
+    }
+    const sameOrigin = connect(owner.token, { transports: ['websocket'], extraHeaders: { Origin: origin } });
+    await once(sameOrigin, 'connect'); expect(sameOrigin.connected).toBe(true);
+  });
   it('rejects missing, invalid, expired and client-supplied room identity authentication', async () => {
     const { owner } = await pair();
     await AuthSession.updateOne({ tokenHash: hashToken(owner.token) }, { $set: { expiresAt: new Date(Date.now() - 1000) } });

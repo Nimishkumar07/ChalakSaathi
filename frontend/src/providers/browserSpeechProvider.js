@@ -28,7 +28,7 @@ export const browserSpeechProvider = {
     recognition.lang = language;
     recognition.interimResults = interimResults;
     recognition.continuous = continuous;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 3;
     return recognition;
   },
 

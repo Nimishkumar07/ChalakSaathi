@@ -20,6 +20,7 @@ router.use((_req, res, next) => {
 
 const TurnRequestSchema = z.strictObject({
   transcript: z.string().trim().min(1, 'Transcript is required').max(1000, 'Transcript too long'),
+  alternatives: z.array(z.string().trim().min(1).max(1000)).max(2).optional(),
   language: z.enum(['hi-IN', 'en-IN']).optional().default('hi-IN'),
   requestId: z.string().trim().min(1).max(100),
   revision: z.number().int().nonnegative(),
@@ -92,10 +93,11 @@ router.post('/sessions/:id/turn', async (req, res, next) => {
 
     const turnResult = await processConversationTurn(session, {
       transcript: parsed.data.transcript,
+      alternatives: parsed.data.alternatives,
       language: parsed.data.language,
       requestId: parsed.data.requestId,
       revision: parsed.data.revision,
-    });
+    }, { routerOptions: { allowGemini: false } });
 
     if (!turnResult.ok) {
       return res.status(turnResult.statusCode).json({

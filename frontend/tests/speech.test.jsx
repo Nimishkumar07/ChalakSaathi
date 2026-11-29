@@ -23,6 +23,80 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Browser speech lifecycle (simulated API, no microphone claim)', () => {
+  it('reuses cancellation identity after a lost reset response', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'reset-replay', revision: 100 } }) })
+      .mockRejectedValueOnce(new Error('Lost cancellation response'))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) });
+    vi.stubGlobal('fetch', fetchMock); const { result } = renderHook(() => useVoiceSession({ token: 'unique-reset-fixture', autoSpeak: false }));
+    await act(async () => { await result.current.restoreSession('reset-replay'); });
+    await act(async () => { expect(await result.current.resetSession()).toBe(false); });
+    await act(async () => { expect(await result.current.resetSession()).toBe(true); });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(JSON.parse(fetchMock.mock.calls[2][1].body));
+  });
+  it('keeps interim results local, submits a final event once and allows a new identical utterance', () => {
+    const callback = vi.fn(); const { result } = renderHook(() => useSpeechRecognition({ onFinalTranscript: callback }));
+    act(() => result.current.startListening()); const first = recognitions[0], event = first.onresult;
+    expect(first.lang).toBe('hi-IN'); expect(first.maxAlternatives).toBe(3);
+    act(() => event({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: 'डीजल' } }] })); expect(callback).not.toHaveBeenCalled();
+    act(() => event(final('डीजल 3000'))); act(() => event(final('डीजल 3000'))); expect(callback).toHaveBeenCalledTimes(1);
+    act(() => result.current.startListening()); act(() => recognitions[1].onresult(final('डीजल 3000'))); expect(callback).toHaveBeenCalledTimes(2);
+  });
+  it('forwards alternatives as uncertainty evidence and never selects a higher-confidence amount', () => {
+    const callback = vi.fn(); const { result } = renderHook(() => useSpeechRecognition({ onFinalTranscript: callback }));
+    act(() => result.current.startListening());
+    act(() => recognitions[0].onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'diesel 3000', confidence: 0.3 }, 1: { transcript: 'diesel 4000', confidence: 0.9 } }] }));
+    expect(callback).toHaveBeenCalledWith('diesel 3000', 0.3, { alternatives: ['diesel 4000'] });
+  });
+  it('retries a rejected 429 confirmation only explicitly with its original request ID', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'rate-session', revision: 0 } }) })
+      .mockResolvedValueOnce({ status: 429, headers: new Headers({ 'Retry-After': '1' }), json: async () => ({ error: { code: 'RATE_LIMITED' } }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, revision: 1 }) });
+    vi.stubGlobal('fetch', fetchMock); const { result } = renderHook(() => useVoiceSession({ token: 'unique-rate-speech-fixture', autoSpeak: false }));
+    vi.useFakeTimers(); await act(async () => { await result.current.submitTranscript('yes', { alternatives: ['haan'] }); });
+    expect(result.current.errorInfo.status).toBe(429); expect(result.current.isUncertain).toBe(false); expect(result.current.apiError).toContain('रिक्वेस्ट');
+    await act(async () => { await result.current.submitTranscript('yes'); }); expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1001); }); expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { await result.current.submitTranscript('yes'); });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).requestId).toBe(JSON.parse(fetchMock.mock.calls[2][1].body).requestId);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(JSON.parse(fetchMock.mock.calls[2][1].body));
+  });
+  it('locks a timed-out financial confirmation until authoritative recovery', async () => {
+    const pending = { success: true, revision: 1, state: 'awaiting_confirmation', pendingAction: { expenses: [], totalPaise: 10000 } };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'bounded', revision: 0 } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => pending })
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session: { id: 'bounded', revision: 2, state: 'completed', savedBatchId: 'persisted-synthetic-batch' } }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useVoiceSession({ token: 'synthetic-token', autoSpeak: false }));
+    await act(async () => { await result.current.submitTranscript('food 100'); });
+    vi.useFakeTimers(); let confirmation;
+    await act(async () => { confirmation = result.current.submitTranscript('yes'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20001); await confirmation; });
+    expect(result.current.isUncertain).toBe(true); expect(result.current.errorInfo.code).toBe('REQUEST_TIMEOUT');
+    expect(result.current.turnResult.savedBatchId).toBeUndefined();
+    await act(async () => { await result.current.submitTranscript('yes'); });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await act(async () => { await result.current.restoreSession(); });
+    expect(fetchMock.mock.calls[3][1].method).toBeUndefined();
+    expect(result.current.isUncertain).toBe(false); expect(result.current.turnResult.savedBatchId).toBe('persisted-synthetic-batch');
+  });
+  it('reports a natural empty recognition end and clears it for typed recovery', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, session: { id: 'empty', revision: 0 }, revision: 1, responseText: 'फिर बताएं' }) }));
+    const { result } = renderHook(() => useVoiceSession({ autoSpeak: false }));
+    act(() => result.current.startMic()); act(() => recognitions[0].onend());
+    expect(result.current.stt.errorCode).toBe('no-speech'); expect(result.current.stt.isListening).toBe(false);
+    await act(async () => { await result.current.submitTranscript('food 100'); });
+    expect(result.current.stt.error).toBeNull(); expect(result.current.stt.errorCode).toBeNull();
+  });
+  it('handles recognition construction failures without throwing or claiming capture', () => {
+    window.SpeechRecognition = class { constructor() { throw new Error('unavailable'); } };
+    const { result } = renderHook(() => useSpeechRecognition());
+    act(() => result.current.startListening());
+    expect(result.current.errorCode).toBe('start-failed'); expect(result.current.isListening).toBe(false); expect(result.current.isRequesting).toBe(false);
+  });
   it('delivers a final transcript once, aborts recognition and ignores late events', () => {
     const callback = vi.fn();
     const { result } = renderHook(() => useSpeechRecognition({ onFinalTranscript: callback }));

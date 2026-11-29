@@ -24,6 +24,7 @@ export function useSpeechRecognition({
   const recognitionRef = useRef(null);
   const timeoutRef = useRef(null);
   const lastSubmittedRef = useRef('');
+  const clearError = useCallback(() => { setError(null); setErrorCode(null); }, []);
   const onFinalRef = useRef(onFinalTranscript);
 
   useEffect(() => {
@@ -60,37 +61,32 @@ export function useSpeechRecognition({
       return false;
     }
 
-    // Ensure no stale instance is running
-    if (recognitionRef.current) {
-      try {
-        const current = recognitionRef.current;
-        current.onresult = current.onstart = current.onend = current.onerror = null;
-        current.abort();
-      } catch {
-        /* ignore */
-      }
-    }
-
-    clearTimer();
+    // Abort and detach the previous instance before requesting another one.
+    stopListening();
     setError(null);
     setErrorCode(null);
     setIsRequesting(true);
     setInterimTranscript('');
     lastSubmittedRef.current = '';
 
-    const recognition = browserSpeechProvider.createRecognition({
-      language,
-      interimResults: true,
-      continuous: false,
-    });
+    let recognition;
+    try {
+      recognition = browserSpeechProvider.createRecognition({ language, interimResults: true, continuous: false });
+    } catch {
+      setIsRequesting(false); setErrorCode('start-failed');
+      setError('Could not initialize browser speech recognition.');
+      return false;
+    }
 
     if (!recognition) {
       setIsRequesting(false);
+      setErrorCode('start-failed');
       setError('Could not initialize browser speech recognition.');
       return false;
     }
 
     recognition.onstart = () => {
+      if (recognitionRef.current !== recognition) return;
       setIsRequesting(false);
       setIsListening(true);
       clearTimer();
@@ -102,14 +98,17 @@ export function useSpeechRecognition({
     };
 
     recognition.onresult = (event) => {
+      if (recognitionRef.current !== recognition) return;
       let interim = '';
       let finalChunk = '';
       let lastConfidence = null;
+      const alternateChunks = ['', ''];
 
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
         if (res.isFinal) {
           finalChunk += res[0].transcript;
+          for (let rank = 0; rank < 2; rank++) alternateChunks[rank] += (res[rank + 1] || res[0]).transcript;
           if (res[0].confidence != null) {
             lastConfidence = res[0].confidence;
           }
@@ -128,11 +127,14 @@ export function useSpeechRecognition({
         setInterimTranscript('');
         if (lastConfidence !== null) setConfidence(lastConfidence);
         stopListening();
-        onFinalRef.current?.(trimmedFinal, lastConfidence);
+        onFinalRef.current?.(trimmedFinal, lastConfidence, { alternatives: [...new Set(alternateChunks.map(t => t.trim()).filter(t => t && t !== trimmedFinal))] });
       }
     };
 
+    let endedWithError = false;
     recognition.onerror = (event) => {
+      if (recognitionRef.current !== recognition) return;
+      endedWithError = true;
       clearTimer();
       setIsRequesting(false);
       setErrorCode(event.error);
@@ -145,10 +147,15 @@ export function useSpeechRecognition({
     };
 
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
       clearTimer();
       setIsRequesting(false);
       setIsListening(false);
       recognitionRef.current = null;
+      if (!endedWithError && !lastSubmittedRef.current) {
+        setErrorCode('no-speech');
+        setError('No speech was recognized. Tap the microphone again or type your command.');
+      }
     };
 
     recognitionRef.current = recognition;
@@ -170,6 +177,7 @@ export function useSpeechRecognition({
     setFinalTranscript('');
     setConfidence(null);
     setError(null);
+    setErrorCode(null);
     lastSubmittedRef.current = '';
   }, []);
 
@@ -200,5 +208,6 @@ export function useSpeechRecognition({
     startListening,
     stopListening,
     resetTranscript,
+    clearError,
   };
 }

@@ -2,12 +2,14 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
 import config from './config/index.js';
 import healthRouter from './routes/health.js';
 import financialRouter from './routes/financial.js';
 import voiceDiagnosticRouter from './routes/voiceDiagnostic.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
+import { sameOriginOnly, demoCreationLimiter } from './middleware/demoSecurity.js';
+import { authenticate } from './services/demoAuth.js';
+import { publicLimit, authenticatedLimit } from './middleware/requestLimits.js';
 
 const app = express();
 
@@ -16,27 +18,30 @@ app.set('trust proxy', 1);
 
 // --------------- Security & parsing ---------------
 app.use(helmet());
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.use(sameOriginOnly);
+app.use(cors({ origin: true }));
+app.use(express.json({ limit: '16kb' }));
 
 // --------------- Logging ---------------
 if (config.nodeEnv !== 'test') {
-  app.use(morgan(config.nodeEnv === 'production' ? 'combined' : 'dev'));
+  morgan.token('safe-route', req => req.route?.path || 'unmatched');
+  app.use(morgan(':method :safe-route :status :response-time ms'));
 }
 
 // --------------- Rate limiting ---------------
-const limiter = rateLimit({
-  skip: () => config.nodeEnv === 'test',
-  windowMs: 15 * 60 * 1000,
-  max: 200,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    error: { code: 'RATE_LIMITED', message: 'Too many requests, please try again later' },
-  },
+app.use(async (req, _res, next) => {
+  if (req.headers.authorization) {
+    try { req.auth = await authenticate(req.headers.authorization); }
+    catch (error) { req.authError = error; }
+  }
+  next();
 });
-app.use(limiter);
+// Invalid bearer strings still consume the anonymous IP bucket; only verified
+// identities receive separate workspace/user limits. Token rotation cannot reset them.
+app.use(publicLimit);
+app.use((req, _res, next) => next(req.authError));
+app.use(authenticatedLimit);
+app.post('/api/v1/auth/demo', demoCreationLimiter());
 
 // --------------- Routes ---------------
 app.use('/api/v1', healthRouter);

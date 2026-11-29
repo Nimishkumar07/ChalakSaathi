@@ -43,6 +43,37 @@ suite('Real isolated MongoDB financial integration', () => {
   it('has the required real workspace-scoped unique index before writes', async () => {
     expect((await ExpenseBatch.collection.indexes()).find(i => i.name === 'workspace_commit_unique').unique).toBe(true);
   });
+  it('preserves drafts on disagreeing alternatives and fingerprints alternatives on durable replay', async () => {
+    const d = await demo(), s = await voice(d);
+    const initial = await turn(s, 'डीजल तीन हजार', { alternatives: ['डीजल 3000'] });
+    expect(initial.body.pendingAction.totalPaise).toBe(300000);
+    const rejected = await turn(s, 'हां', { alternatives: ['नहीं'] });
+    expect(rejected.body.savedBatchId).toBeUndefined(); expect(rejected.body.pendingAction.totalPaise).toBe(300000);
+    expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(0);
+    expect((await api(d.token, 'post', `/voice/sessions/${s.id}/turn`, { ...initial.input, alternatives: ['डीजल 4000'] })).status).toBe(409);
+    await turn(s, 'नहीं'); expect((await api(d.token, 'get', `/trips/${d.tripId}/summary`)).body.totalPaise).toBe(0);
+  });
+  it('gives a recovered partial multi-expense draft a fresh commit ID after a previous save', async () => {
+    const d = await demo(); const { s } = await save(d, 'food 200');
+    const firstCommit = (await VoiceSession.findById(s.id)).commitId;
+    await turn(s, 'diesel 3000 aur toll'); const draft = await VoiceSession.findById(s.id);
+    expect(draft.commitId).not.toBe(firstCommit); expect(draft.pendingAction).toBeNull();
+    await turn(s, '100'); const saved = await turn(s, 'कर दो');
+    expect(saved.body.savedBatchId).toBeDefined(); expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(2);
+    expect((await api(d.token, 'get', `/trips/${d.tripId}/summary`)).body.totalPaise).toBe(330000);
+  });
+  it('allows one explicit cancellation to close a full session without permitting unbounded extra turns', async () => {
+    const d = await demo(), s = await voice(d); await turn(s, 'food 200');
+    const stored = await VoiceSession.findById(s.id);
+    const replays = Array.from({ length: 100 }, (_v, i) => ({ requestId: `bounded-${i}`, fingerprint: 'synthetic', response: {} }));
+    await VoiceSession.updateOne({ _id: stored._id }, { $set: { replays } });
+    const limited = await turn(s, 'yes'); expect(limited.status).toBe(429); expect(limited.body.error.code).toBe('SESSION_TURN_LIMIT');
+    const cancelled = await api(d.token, 'delete', `/voice/sessions/${s.id}`, { revision: s.revision, requestId: crypto.randomUUID() });
+    expect(cancelled.status).toBe(200); expect(cancelled.body.state).toBe('cancelled');
+    expect((await VoiceSession.findById(s.id)).replays).toHaveLength(101);
+    expect((await api(d.token, 'delete', `/voice/sessions/${s.id}`, { revision: cancelled.body.revision, requestId: crypto.randomUUID() })).status).toBe(429);
+    expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(0);
+  });
   it('returns actual scoped vehicle metadata without changing trip identifiers', async () => {
     const d = await demo();
     const active = await api(d.token, 'get', '/trips/active');
@@ -51,13 +82,16 @@ suite('Real isolated MongoDB financial integration', () => {
     expect(String(active.body.vehicle.id)).toBe(String(active.body.trip.vehicleId));
     expect(details.body.vehicle).toEqual(active.body.vehicle);
   });
-  it('persists the hero exactly once and exposes identical driver/owner results', async () => {
+  it.each([
+    ['Hinglish', 'Diesel 4500, puncture 350 aur khana 200.', 'Nahi, diesel 4200 tha.'],
+    ['Hindi punctuation', 'डीजल में 4500, पंचर में 350 और खाने में 200 रुपये लगे।', 'नहीं, डीजल में 4200 लगे थे।'],
+  ])('persists the %s hero exactly once and exposes identical driver/owner results', async (_label, initial, correction) => {
     const d = await demo(); const s = await voice(d);
-    let r = await turn(s, 'Diesel 4500, puncture 350 aur khana 200.');
+    let r = await turn(s, initial);
     expect(r.body.pendingAction.totalPaise).toBe(505000);
     const commitId = (await VoiceSession.findById(s.id)).commitId;
     expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(0);
-    r = await turn(s, 'Nahi, diesel 4200 tha.');
+    r = await turn(s, correction);
     expect(r.body.pendingAction.totalPaise).toBe(475000);
     expect((await VoiceSession.findById(s.id)).commitId).toBe(commitId);
     expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(0);

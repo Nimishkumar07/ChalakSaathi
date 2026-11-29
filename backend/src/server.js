@@ -27,7 +27,7 @@ const start = async () => {
       try {
         await disconnectDB();
       } catch (err) {
-        console.error('Error during DB disconnect:', err.message);
+        console.error('Error during DB disconnect. Connection details omitted.');
       }
       process.exit(0);
     });
@@ -44,6 +44,6 @@ const start = async () => {
 };
 
 start().catch((err) => {
-  console.error('Failed to start server:', err);
+  console.error('Failed to start server. Check database availability and configuration.');
   process.exit(1);
 });

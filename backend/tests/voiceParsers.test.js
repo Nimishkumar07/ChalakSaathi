@@ -59,6 +59,14 @@ describe('Hindi Number Parser', () => {
 });
 
 describe('Rules Provider — 8 Actual Observed Speech Transcripts', () => {
+  it('handles the exact punctuated M5 Hindi hero and replaces the named fuel amount', () => {
+    const draft = parseWithRules('डीजल में 4500, पंचर में 350 और खाने में 200 रुपये लगे।');
+    expect(draft.expenses.reduce((sum, item) => sum + item.amountPaise, 0)).toBe(505000);
+    const corrected = parseWithRules('नहीं, डीजल में 4200 लगे थे।', { state: 'awaiting_confirmation', pendingItems: draft.expenses.map((item, i) => ({ ...item, id: `item-${i}` })) });
+    expect(corrected.intent).toBe('CORRECT_EXPENSE');
+    expect(corrected.corrections).toEqual([{ targetItemId: 'item-0', targetCategory: 'fuel', newAmountPaise: 420000 }]);
+    expect(corrected.expenses).toEqual([]); expect(corrected.ambiguities).toEqual([]);
+  });
   it('1. डीजल में ₹3000 लगे', () => {
     const res = parseWithRules('डीजल में ₹3000 लगे');
     expect(res.intent).toBe('ADD_EXPENSE');

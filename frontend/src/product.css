@@ -158,6 +158,8 @@
 }
 
 .landing-page :is(button,a):focus-visible { outline-color:#101f2c; }
+.technical-diagnostics summary { cursor:pointer; min-height:56px; display:flex; align-items:center; color:#c5d5df; font-size:14px; }
+.typed-panel .transcript-form { margin-top:0; }
 
 /* Keep the primary voice control in view alongside the opening trip summary. */
 .driver-home { gap:18px; }
@@ -176,4 +178,36 @@
   .driver-home .voice-panel>.section-kicker { display:none; }
   .driver-home .voice-panel h2 { margin-bottom:4px; }
   .driver-home .mic-stage { padding:10px 0 16px; }
+}
+
+/* Mobile: preserve the 108px microphone and put speech/review ahead of typing. */
+@media(max-width:600px) {
+  .driver-header { padding:calc(4px + env(safe-area-inset-top)) 12px 0; }
+  .driver-context { padding-inline:12px; font-size:11px; line-height:1.4; }
+  .driver-main { padding:10px 12px calc(116px + env(safe-area-inset-bottom)); }
+  .driver-home { gap:10px; }
+  .driver-home .page-heading { min-height:56px; align-items:center; }
+  .driver-home .eyebrow { font-size:12px; margin:0; }
+  .driver-home .page-heading h1 { font-size:21px; }
+  .driver-home .balance-card { padding:12px; display:grid; grid-template-columns:1.05fr 1fr; gap:5px 10px; }
+  .driver-home .balance-top { grid-column:1 / -1; font-size:12px; }
+  .driver-home .balance-top svg { width:16px; }
+  .driver-home .trip-badge { font-size:10px; padding:3px 5px; }
+  .driver-home .balance-amount { font-size:clamp(28px,8.5vw,37px); margin:0; align-self:center; letter-spacing:-1px; white-space:nowrap; }
+  .driver-home .money-pair { grid-template-columns:1fr; padding:0; border:0; gap:5px; }
+  .driver-home .money-pair span { font-size:11px; }
+  .driver-home .money-pair strong { font-size:18px; }
+  .driver-home .utilization-label { grid-column:1 / -1; margin:0; font-size:11px; }
+  .driver-home .balance-card progress { grid-column:1 / -1; margin:0; }
+  .voice-workspace { gap:12px; }
+  .driver-home .voice-panel:not(.typed-panel) { display:grid; grid-template-columns:108px minmax(0,1fr); gap:3px 12px; padding:16px 12px; text-align:left; }
+  .driver-home .voice-panel>.section-kicker { display:none; }
+  .driver-home .mic-stage { grid-column:1; grid-row:1 / 4; padding:0; }
+  .driver-home .voice-panel h2 { grid-column:2; font-size:18px; margin:0; align-self:end; }
+  .driver-home .voice-status { grid-column:2; justify-content:flex-start; font-size:13px; line-height:1.5; margin:0; min-height:0; }
+  .driver-home .parked-notice { grid-column:2; justify-content:flex-start; font-size:11px; line-height:1.5; margin:0; }
+  .driver-home .voice-panel>:is(.transcript-card,.inline-error,.inline-notice,.recovery-notice) { grid-column:1 / -1; }
+  .typed-panel { padding:16px; }
+  .assistant-card { padding:16px; }
+  .assistant-response { font-size:18px; }
 }

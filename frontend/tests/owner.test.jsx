@@ -84,7 +84,7 @@ describe('Owner UI with simulated HTTP and Socket.IO', () => {
     await ready(); const socket = sockets[0]; fireEvent.click(screen.getByRole('button', { name: 'Switch to driver' }));
     await screen.findByRole('button', { name: 'खर्च बोलें' });
     expect(JSON.parse(sessionStorage.getItem(AUTH_KEY)).workspaceId).toBe('workspace-a');
-    expect(socket.disconnect).toHaveBeenCalled(); expect(socket.removeAllListeners).toHaveBeenCalled();
+    await waitFor(() => { expect(socket.disconnect).toHaveBeenCalled(); expect(socket.removeAllListeners).toHaveBeenCalled(); });
     const roleCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/auth/demo')); expect(roleCall[1].headers.Authorization).toBe('Bearer owner-fixture');
   });
   it('reports Live only on connection and refreshes on authenticated connect', async () => {

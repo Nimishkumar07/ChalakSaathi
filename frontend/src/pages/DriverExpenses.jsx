@@ -19,7 +19,7 @@ export default function DriverExpenses() {
       .catch(err => { if (active) setError(err); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [auth, data?.trip._id, filter, retry]);
-  return <div className="page-stack"><div className="page-heading"><div><p className="eyebrow">TRIP LEDGER</p><h1>{t('historyTitle')}</h1><p className="muted">{t('historySub')}</p></div></div>
+  return <div className="page-stack"><div className="page-heading"><div><p className="eyebrow">{t('tripLedgerKicker')}</p><h1>{t('historyTitle')}</h1><p className="muted">{t('historySub')}</p></div></div>
     {data && <div className="ledger-total"><span>{t('spent')}</span><strong>{money(data.summary.totalPaise)}</strong></div>}
     <form className="filter-form surface" onSubmit={e => { e.preventDefault(); setFilter({ ...fields, page: 1 }); }}>
       <label>{t('category')}<select value={fields.category} onChange={e => setFields(p => ({ ...p, category: e.target.value }))}><option value="">{t('allCategories')}</option>{Object.entries(categories).map(([key, value]) => <option key={key} value={key}>{value[preferences.uiLanguage]}</option>)}</select></label>

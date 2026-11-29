@@ -71,6 +71,13 @@ async function command(text) {
 async function add() { await command('Diesel 4500, puncture 350 aur khana 200.'); await screen.findByRole('heading', { name: 'सेव करने से पहले जाँचें' }); }
 
 describe('Driver product UI with simulated HTTP', () => {
+  it('does not reload financial reads for twenty sequential read-only voice-equivalent queries', async () => {
+    await start(); const reads = () => fetchMock.mock.calls.filter(([url]) => /trips\/active|\/summary|\/expenses\?/.test(url)).length;
+    const before = reads();
+    for (let i = 0; i < 20; i++) await command('कितना पैसा बचा है');
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/turn'))).toHaveLength(20);
+    expect(reads()).toBe(before); expect(server.batches).toHaveLength(0);
+  });
   it('requires explicit initialization and preserves workspace across navigation', async () => {
     await start(); expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth/demo'))).toHaveLength(1);
     const auth = sessionStorage.getItem(AUTH_KEY);
@@ -184,4 +191,13 @@ describe('Driver product UI with simulated HTTP', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'जवाब अपने-आप बोलें' }));
     const preferences = JSON.parse(localStorage.getItem('chalaksaathi-ui-preferences')); expect(preferences.voiceName).toBe('Test Hindi voice'); expect(preferences.autoSpeak).toBe(false); expect(JSON.stringify(localStorage)).not.toContain('driver-token');
   });
+  it('shows a rate-limit recovery message rather than a disconnected-network claim', async () => {
+    await start();
+    fetchMock.mockResolvedValueOnce({ status: 429, headers: new Headers({ 'Retry-After': '1' }), json: async () => ({ error: { code: 'RATE_LIMITED' } }) });
+    fireEvent.click(screen.getByRole('button', { name: 'ताज़ा करें' }));
+    await screen.findByText(/अभी थोड़ी ज़्यादा रिक्वेस्ट/);
+    expect(screen.queryByText('हिसाब नहीं खुला। कनेक्शन जाँचें और फिर कोशिश करें।')).toBeNull();
+    expect(screen.getAllByText('₹15,000').length).toBeGreaterThan(0); expect(server.batches).toHaveLength(0);
+  });
+
 });

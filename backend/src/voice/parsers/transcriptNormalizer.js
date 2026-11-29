@@ -63,7 +63,7 @@ export function normalizeTranscript(rawText) {
     return '';
   }
 
-  let text = rawText.normalize('NFC').trim();
+  let text = rawText.normalize('NFKC').trim();
 
   // 1. Convert Devanagari digits to Arabic digits
   text = normalizeDevanagariDigits(text);
@@ -96,6 +96,9 @@ export function normalizeTranscript(rawText) {
     [/डीज़ल/g, 'डीजल'],
     [/पंचर|पंक्चर/g, 'पंचर'],
     [/हाँ/g, 'हां'],
+    [/नही(?=\s|$|[,!?।])/g, 'नहीं'],
+    [/\bnahin\b/gi, 'nahi'],
+    [/डिजल/g, 'डीजल'],
     [/हज़ार/g, 'हजार'],
     [/साढे/g, 'साढ़े'],
     [/सवाया/g, 'सवा'],

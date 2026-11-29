@@ -9,7 +9,7 @@ import { notifyExpenseCreated } from '../socket/financialEvents.js';
 const TTL = 15 * 60000;
 const LEASE = 30000;
 const scope = auth => ({ workspaceId: auth.workspaceId, driverId: auth.userId });
-const fingerprint = input => crypto.createHash('sha256').update(JSON.stringify({ transcript: input.transcript, language: input.language, revision: input.revision })).digest('hex');
+const fingerprint = input => crypto.createHash('sha256').update(JSON.stringify({ transcript: input.transcript, language: input.language, revision: input.revision, ...(input.alternatives?.length ? { alternatives: input.alternatives } : {}) })).digest('hex');
 const expiry = () => ({ expiresAt: new Date(Date.now() + TTL), purgeAt: new Date(Date.now() + TTL + 86400000) });
 export function sessionView(s) {
   return { id: s._id, savedBatchId: s.savedBatchId ? String(s.savedBatchId) : undefined, state: s.state, revision: s.revision, commitId: s.commitId, tripId: s.tripId, pendingAction: s.pendingAction, clarificationContext: s.clarificationContext, expiresAt: s.expiresAt };
@@ -113,7 +113,7 @@ export async function financialTurn(auth, id, input) {
   if (cached) return cached;
   assertLive(s);
   if (s.revision !== input.revision) throw stale(s);
-  if (s.replays.length >= 100) throw fail(429, 'SESSION_TURN_LIMIT', 'Create a new voice session after 100 turns.');
+  if (s.replays.length >= 100 && !(s.replays.length === 100 && input.transcript === 'cancel')) throw fail(429, 'SESSION_TURN_LIMIT', 'Create a new voice session after 100 turns.');
   await authorizedTrip(auth, s.tripId);
   const working = { ...sessionView(s), expiresAt: new Date(s.expiresAt).toISOString() };
   const planned = await processConversationTurn(working, input, { actionExecutor: { executeQuery: (intent, queryFilters) => executeFinancialQuery(auth, s.tripId, intent, queryFilters) } });

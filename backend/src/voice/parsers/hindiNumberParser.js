@@ -15,7 +15,7 @@ const BASE_NUMBERS = {
   'छह': 6, 'छः': 6, 'chhah': 6, 'chhe': 6, 'che': 6, 'six': 6,
   'सात': 7, 'saat': 7, 'sat': 7, 'seven': 7,
   'आठ': 8, 'aath': 8, 'ath': 8, 'eight': 8,
-  'नौ': 9, 'nau': 9, 'no': 9, 'nine': 9,
+  'नौ': 9, 'nau': 9, 'nine': 9,
   'दस': 10, 'das': 10, 'ten': 10,
   // 11-20
   'ग्यारह': 11, 'gyarah': 11,
@@ -222,3 +222,6 @@ function parseSingleValue(token) {
   }
   return null;
 }
+
+// Vocabulary check for semantic fallback; this never guesses or edits a number.
+export const isMoneyToken = token => /^(?:-?\d+(?:\.\d+)?)$/.test(token) || Object.hasOwn(BASE_NUMBERS, token.toLowerCase()) || Object.hasOwn(MULTIPLIERS, token.toLowerCase()) || Object.hasOwn(FRACTION_PREFIXES, token.toLowerCase()) || Object.hasOwn(STANDALONE_FRACTIONS, token.toLowerCase());

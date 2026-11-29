@@ -2,12 +2,15 @@ import { Server } from 'socket.io';
 import { z } from 'zod';
 import { authenticate } from '../services/demoAuth.js';
 import { financialEvents } from './financialEvents.js';
+import { allowedOrigin } from '../middleware/demoSecurity.js';
 
 const handshake = z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 const room = (workspace, role, identity) => `${workspace}:${role}:${identity}`;
 
 export function attachRealtime(httpServer) {
-  const io = new Server(httpServer, { serveClient: false, maxHttpBufferSize: 4096 });
+  const io = new Server(httpServer, { serveClient: false, maxHttpBufferSize: 4096,
+    allowRequest: (req, next) => next(null, allowedOrigin(req)),
+  });
   io.use(async (socket, next) => {
     try {
       const { token } = handshake.parse(socket.handshake.auth);

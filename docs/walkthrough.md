@@ -1,3 +1,247 @@
+# ChalakSaathi — M5.1 natural voice and rate-limit hotfix
+
+November 29, 2026 (IST). **Implementation and automated verification complete; developer physical acceptance pending.** Continued the existing M5 worktree without restarting it. The developer reports M5 targeted acceptance passed, followed by exploratory speech/429 failures; these observations triggered this hotfix and do not constitute new agent-performed audio results. M3/M4 developer acceptance and all historical reports remain below. M6 has not started.
+
+## Evidence and root causes
+
+- **Express rate limit reproduced:** against the isolated M5 stack on port 3005, 205 sequential health requests yielded 199 HTTP 200 and 6 HTTP 429 responses (the existing window already contained one request). The first rejected `/api/v1/health` returned `RATE_LIMITED` and `Retry-After: 186`. Backend logs showed the matching six `GET unmatched 429` entries. This establishes an Express limiter failure independently of Gemini; it is not a live Gemini quota failure. The old app-level 200 requests/15min IP bucket covered voice and all driver/owner reads together. Nginx already supplies the client address with one trusted proxy hop; authenticated users behind one IP nevertheless shared that bucket by design.
+- **Excess reads:** DriverProvider refreshed active trip, summary and history after *every* conversation result: pending additions, corrections, cancellation and read-only queries all caused three extra requests. Its generation counter suppressed stale responses but did not abort or serialize overlapping fetches. The owner already coalesced socket notifications for 150ms and serialized one queued catch-up read; that working behavior was preserved.
+- **No evidence of interim/final submission storms:** source inspection and simulated lifecycle tests confirm interim recognition updates stay local, a final event is submitted once, and in-flight voice processing blocks another turn. The new guard also ignores retained callbacks from detached recognition instances. A new user-initiated capture of the same words remains legitimate.
+- **Language handling:** expense extraction treated unfamiliar filler words as invalid/out-of-range money when digits were present. Examples such as amount-before-category and “ढाबे” lacked enough vocabulary. Standalone negative words lacked contextual cancellation rules; the generic number vocabulary even included English `no` as nine, which is now removed (Hindi `नौ`/`nau` remains).
+- **Recovery presentation:** 429 was displayed like a failed connection, Retry-After was not honored, and validation ambiguity text could expose English implementation messages. These paths now provide actionable Hindi responses without changing the financial draft on errors.
+
+Actual browser network capture was unavailable under the previously recorded URL-verification restriction; no alternative browser mechanism was used. The exact endpoints/statuses in the developer's browser are therefore **not independently captured**. Root-cause conclusions above are from current source, controlled HTTP responses and backend logs. They do not claim that every observed recognition error has been reproduced physically.
+
+## Implemented changes and safeguards
+
+**Request control.** Authentication is verified once before selecting an authenticated bucket, and the verified identity is reused by financial routes. Invalid credentials still consume the anonymous IP budget and cannot create a replacement demo. Authenticated limits use server-verified `workspaceId:role:userId`, not user-supplied IDs, IP alone or token text, so linked roles have separate budgets and token rotation does not reset the same identity's budget.
+
+| Policy | Production limit | Scope |
+| --- | --- | --- |
+| Anonymous/public | 200 / 15min | IP; includes unauthenticated diagnostics/health |
+| Fresh demo creation | 30 / 15min | IP; existing protection retained |
+| All authenticated HTTP | 600 / min | Verified workspace/role/user |
+| Financial GET reads | 240 / min | Same verified identity |
+| Voice turns and cancellation DELETE | 60 / min | Same verified identity across sessions |
+| Voice session creation | 20 / min | Same verified identity |
+| Linked-role switching | 20 / min | Same verified identity |
+
+Policy 429 responses include `Retry-After`, `X-RateLimit-Policy` and structured `error.policy/retryAfterSeconds`; the driver receives a friendly temporary-limit message. Anonymous and fresh-demo limits retain shared-IP behavior intentionally for abuse protection. These are in-memory, single-process prototype controls, not distributed load or DDoS protection. General unit/integration mode skips production counters as before; a forced-active middleware test and actual production Docker checks verify enforcement separately.
+
+**Frontend requests.** The shared client honors numeric/date Retry-After, gates requests locally during the cooldown and performs no automatic write retry. A rejected confirmation retains its exact request ID, revision, primary text and alternatives for an explicit retry. Uncertain timeouts retain the existing recover-before-new-turn behavior; HTTP 429 is not mislabeled as network uncertainty. Driver financial reads occur on initialization, manual refresh and a newly observed saved batch, with abort cleanup and at most one queued catch-up read. Queries/drafts no longer reload all financial data. Owner notification coalescing remains; manual, socket and polling reads respect cooldown and do not flush an immediate retry queue after 429. Error components distinguish rate limiting from connectivity failure.
+
+The existing 100 accepted-turn financial session cap remains. A single extra explicit cancellation is allowed at exactly 100 stored replays so a user can close the full conversation; no extra confirmation or unbounded cancellation loop is permitted (maximum 101 entries). Cancellation retries reuse their identity after a lost response and reset is included in the in-flight guard. This is a bounded cleanup exception, not an expense-write shortcut.
+
+**Recognition and interpretation.** hi-IN remains the default. The adapter requests up to three alternatives when the browser supplies them, while retaining the original top transcript and advisory confidence for review. The optional API `alternatives` array contains at most two additional bounded texts; both diagnostic and financial schemas validate it. Rules compare monetary/category/control signatures, including explicit numeric evidence in unresolved phrases. Disagreement asks for clarification and retains the draft; confidence never selects a different amount. An alternative changes the replay fingerprint, while omitted/empty alternatives preserve existing request fingerprints. No new speech service, model or dependency was added.
+
+Rules now handle supplied natural phrases, non-breaking word/filler variants, amount-before-category, full-width/Devanagari digits, punctuation and “remaining advance” as remaining balance. While pending, exact short approvals include `कर दो`/`kar do`; exact negative variants include `नहीं`, `नही`, `ना`, `nahi`, `nahin`, `no`, `अभी नहीं`, `मत लिखो` and existing cancellation forms. Negative words with correction content are evaluated as corrections, not cancellation. Outside a relevant pending state, short controls cannot create expenses or edit confirmed batches. Ambiguous/combined approval is not authority to save.
+
+Unfamiliar meaningful words alongside a category/amount can reach the existing optional Gemini fallback. Known invalid/negative/ambiguous numeric sequences remain conservative. Existing strict Zod output validation, transcript grounding, bounded timeout, quota/error fallback and deterministic control authority remain. Gemini still cannot commit expenses or supply totals/authorization. Live Gemini credentials were not used; configured-provider and quota behavior were tested with injected clients only.
+
+**Partial recovery.** For one missing field in a mixed utterance, recognized valid items are retained in `clarificationContext.deferredItems` outside the confirmable list. Existing pending items stay unchanged; the assistant names the recognized values and asks for the missing information. Resolution merges the retained items with the explicit clarification, then requests confirmation of the entire list. Corrections/removal of existing items keep the clarification active. Cancel clears both parts without persistence. A new partial draft after an earlier save receives a fresh commit ID. Unknown fragments or several simultaneous missing fields still ask for a separate restatement, preserving the existing draft rather than partially saving or guessing.
+
+Backend integer paise, actual database writes, stable commit uniqueness, revision/CAS, immutable unresolved commits, role/workspace/trip authorization, replay and post-persistence notifications are retained. No UI redesign, schema migration, destructive data operation, dependency upgrade or paid integration was performed.
+
+## M5.1 files
+
+Paths below are the hotfix changes on top of the uncommitted M5 work; the historical M5 inventory remains separate.
+
+| Area | Files |
+| --- | --- |
+| Limits/auth wiring | `backend/src/app.js`, `backend/src/middleware/requestLimits.js` (new), `backend/src/routes/financial.js` |
+| Conversation/API | `backend/src/routes/voiceDiagnostic.js`, `backend/src/services/financialVoice.js`, `backend/src/voice/conversationEngine.js` |
+| Parsing | `backend/src/voice/providers/rulesProvider.js`, `backend/src/voice/parsers/hindiNumberParser.js`, `transcriptNormalizer.js`, `recognitionAlternatives.js` (new) |
+| Speech/network/read refresh | `frontend/src/providers/browserSpeechProvider.js`, `frontend/src/hooks/useSpeechRecognition.js`, `useVoiceSession.js`, `useOwnerResource.js`, `frontend/src/context/ProductContext.jsx`, `frontend/src/services/network.js` |
+| Error presentation | `frontend/src/components/VoicePanel.jsx`, `ProductUI.jsx`, `OwnerUI.jsx` |
+| Tests/scripts | `backend/tests/naturalVoice.test.js` (new), `financial.integration.test.js`; `backend/scripts/verify-m51.mjs`, `verify-m51-rate.mjs` (new); `frontend/tests/network.test.js`, `speech.test.jsx`, `product.test.jsx`, `resource.test.jsx` (new) |
+| Documentation | `docs/TESTING.md`, `docs/walkthrough.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/API_SPEC.md`, `docs/ARCHITECTURE.md`, README |
+
+## Actual verification
+
+| Gate | Result and scope |
+| --- | --- |
+| Backend full suite with dedicated real MongoDB | **179 passed / 0 failed / 0 skipped**, 9 files; 25 financial integration and 10 actual Socket.IO integration cases included |
+| Frontend full suite | **63 passed / 0 failed / 0 skipped**, 5 files; simulated speech/HTTP/socket UI only |
+| Baseline retained | Original 131/54 passed after initial fixes; final additions are **48 backend / 9 frontend** cases, with no baseline assertions weakened |
+| Frontend production build | **PASS**, 1641 modules, JS 425.17kB/gzip 128.31kB; CSS unchanged 60.02kB/gzip 12.45kB; local final build 6.52s |
+| Isolated keyless Docker | **PASS**, project `chalaksaathi-m51-keyless`, loopback **3006**, separate retained Mongo volume, no `.env*` or source dist required; existing lockfile-based Docker stages reused valid dependency cache |
+| Sustained legitimate usage | **PASS**, 20 sequential cycles = **40 voice-equivalent turns + 160 actual linked-driver/owner HTTP reads**, 200 requests within the sequence, no unexpected 429; actual sockets through Nginx connected |
+| Abuse limit still active | **PASS**, bounded replay of a synthetic confirmed request hits `/voice/sessions/:id/turn` at the 60/min policy; 429, `voice-turns`, Retry-After 59–60 seconds; same driver's financial GET and linked owner remain 200; exactly one 300000-paise batch |
+| Original Hindi hero | **PASS**, 505000 pending → 475000 corrected → one actual batch → 1025000 remaining; no write or success event before confirmation |
+| Cancellation, missed update and restart | **PASS**, pending cancellation leaves confirmed total unchanged; separate ₹25 catch-up fixture produces 477500 confirmed / 1022500 remaining / two batches; established socket reconnect and original request replay after backend restart retain that state |
+| Provider tests | **PASS for injected/simulated clients**, including unfamiliar language, unavailable/429 provider fallback, schema/grounding/timeout and control safeguards from existing suites; live Gemini **NOT PERFORMED** |
+| Browser/physical speech | **PENDING developer**, no new agent microphone or TTS claims; no browser restriction was bypassed |
+| Diff/secret review | `git diff --check` passed; 117 candidate files and both served assets had no credential-pattern/known verification-token matches; runtime source matched the isolated snapshot; only `.env.example` is tracked and no generated dependencies/build/verification data are tracked |
+
+Commands and manual instructions are recorded in the M5.1 section of `TESTING.md`. Integration databases, main project data, M5 verification volume and the M5.1 synthetic workspaces were retained. Port 3000 remains the earlier main build; port 3005 remains M5. Review this hotfix at **http://localhost:3006**. The 20-cycle run intentionally exceeds the old combined 200-request budget once setup requests are included; it is evidence for the repaired interaction pattern, not a fleet-scale capacity or latency benchmark.
+
+## Remaining acceptance and limitations
+
+The developer should run the short M5.1 physical checklist in TESTING.md: varied natural Hindi, pending standalone “नहीं”, correction containing “नहीं”, explicit confirmation and feedback prevention, incomplete/invalid amount recovery, and a sustained parked interaction session with linked owner. Record actual transcripts, alternatives where available and Network statuses; do not confirm a wrong recognized amount. M5's previously reported targeted acceptance is preserved, not reused as proof of this changed code.
+
+Browser recognition is still a browser/network/provider service: this patch improves supported grammar and uncertainty handling, not proven accent or noise accuracy. A browser may ignore maxAlternatives or report unhelpful confidence. If it returns one wrong but syntactically valid amount, only user review can establish the intended amount; the app never silently fuzzy-corrects it. Several missing fields or wholly unknown categories still need a restatement. No offline STT, universal device compatibility, comprehensive speech accuracy, noisy-road validation or live Gemini success is claimed. Public HTTPS, distributed rate stores, ingress limits, provider quotas and previously documented dependency advisories remain separate release concerns; dependencies/lockfiles were not changed or re-audited in this hotfix.
+
+**M5.1 is ready for developer acceptance, not approved by the agent.** Stop here; do not begin M6, deploy, push or submit without authorization.
+
+---
+
+# ChalakSaathi — M5 final release hardening report
+
+November 29, 2026 (IST). **Conditionally complete, awaiting developer acceptance.** M5 implementation and automated gates are complete: **131 backend tests and 54 frontend tests passed, zero failures and zero skips**, production build passed, and the isolated keyless Docker release candidate passed financial persistence and restart verification. No confirmed release-blocking defect remains in the reviewed local paths. The remaining responsive/browser evidence and targeted physical regression checks are acceptance gaps, not reported passes. M6 has not started. This report supersedes earlier milestone-status statements below while preserving their historical evidence.
+
+## Implementation and defects fixed
+
+Continued the existing M5 work from approved M4 commit `3225f64`; no architecture restart or stack migration. Read the project instructions, specifications, milestone prompt and detailed request. Preserved backend-authoritative integer paise, Zod validation, rules-first parsing, explicit confirmation, stable commit IDs, revision/CAS checks, workspace/role restrictions and actual MongoDB writes. The LLM still has no database authority.
+
+- **Exact Hindi punctuation correction:** `नहीं, डीजल में 4200 लगे थे।` previously missed the correction marker because of its comma and left the draft unchanged. Correction detection now uses the existing punctuation-cleaned control text. A focused parser regression and the full real-Mongo hero test cover this phrase; the original Hinglish scenario remains covered. No rejected amount is added as another expense.
+- **Bounded requests and uncertain saves:** a shared 20-second deadline bounds both response headers and JSON-body reads, preserves abort signals, and performs no automatic financial retries. A timed-out authenticated turn becomes uncertain and blocks further turns until authoritative recovery. Regression coverage verifies that no success is shown before recovery returns a saved batch.
+- **Speech recovery:** empty natural recognition completion reports no speech; construction errors return an actionable state; replacing recognition detaches and aborts the prior instance; typed submission clears obsolete recognition errors. Existing stop-before-TTS, cancellation and late-event safeguards remain.
+- **Mobile priority:** compact header and balance summary; vehicle information moved to the context line. The microphone remains 108px. Mobile microphone, status and parked notice share a compact panel. Latest assistant response and pending confirmation now precede the secondary typing form. No automatic page scroll was added. A 320px amount-wrap issue observed during inspection was fixed with responsive amount sizing.
+- **Presentation:** Hindi driver headings/navigation/support labels and a clearer full-pending-list label; the backend query command remains unchanged. Fictional-data disclosure, discreet technical diagnostics with direct URLs preserved, and a local SVG favicon. Owner language architecture is unchanged.
+- **Public prototype hardening:** browser origin host/port checks for HTTP and socket handshakes; 16KB JSON limit; bounded new-demo creation; sanitized malformed/oversized request errors and connection/server logs; URL/query-free backend request logging; Nginx security headers and original Host including port. Anonymous voice diagnostics are explicitly rules-only, cannot use a configured paid Gemini key and cannot persist expenses. Authenticated financial diagnostics remain explicitly capable of synthetic confirmed writes.
+
+The M4 developer-performed 8/8 acceptance table immediately below this report and the historical M3 developer-performed physical 8/8 report remain separate from agent tests. Neither establishes broad speech accuracy, noisy-environment validation, cross-device compatibility or live Gemini verification.
+
+## Files changed
+
+| Area | Files |
+| --- | --- |
+| Configuration/documentation | `.env.example`, `.gitignore`, `README.md`, `docs/TESTING.md`, `docs/walkthrough.md`, `docs/IMPLEMENTATION_PLAN.md` |
+| Backend security and logging | `backend/src/app.js`, `middleware/demoSecurity.js` (new), `middleware/errorHandler.js`, `server.js`, `socket/index.js`, `utils/db.js` (paths under `backend/src/`) |
+| Parsing/diagnostics | `backend/src/routes/voiceDiagnostic.js`, `backend/src/voice/providers/providerRouter.js`, `backend/src/voice/providers/rulesProvider.js` |
+| Backend verification | `backend/tests/releaseSecurity.test.js` (new), `financial.integration.test.js`, `realtime.integration.test.js`, `voiceParsers.test.js`; `backend/scripts/verify-m5.mjs` (new) |
+| Speech/network | `frontend/src/hooks/useSpeechRecognition.js`, `useVoiceSession.js`; `frontend/src/services/network.js` (new), `demoApi.js` |
+| Driver/product UI | `frontend/src/components/VoicePanel.jsx`; `frontend/src/layouts/DriverLayout.jsx`, `OwnerLayout.jsx`; `frontend/src/pages/DriverExpenses.jsx`, `DriverHome.jsx`, `DriverSettings.jsx`, `DriverTrip.jsx`, `LandingPage.jsx`, `VoiceEngineDiagnostic.jsx`; `frontend/src/product.css`, `utils/productStrings.js` |
+| Frontend delivery/tests | `frontend/nginx.conf`, `frontend/index.html`, `frontend/public/favicon.svg` (new), `frontend/tests/network.test.js` (new), `speech.test.jsx`, `owner.test.jsx` |
+
+Dependency manifests and lockfiles are unchanged. No generated dependencies, production bundles, verification credentials or source snapshots are included in the intended change set.
+
+## Automated verification and commands
+
+All recorded runs below are **agent-executed**, November 29. Browser speech APIs in frontend tests are simulated; they are not physical audio tests.
+
+| Gate | Actual result |
+| --- | --- |
+| Backend `npm test` with `M2_TEST_MONGODB_URI` | **131 passed / 0 failed / 0 skipped**, 8 files, final run 21.26s |
+| Real MongoDB financial integration | **22 passed**, isolated UUID database retained; includes both Hinglish and exact Hindi heroes |
+| Actual Socket.IO/MongoDB integration | **10 passed**, websocket and polling, foreign-origin rejection, tenant rooms, expiry, post-write notifications, failure/replay/settlement |
+| Frontend `npm test` | **54 passed / 0 failed / 0 skipped**, 4 files, final run 18.56s |
+| Frontend production build | **PASS**, including final Docker build after the narrow-screen sizing/favicon change: 1641 modules; JS 421.85kB / gzip 127.02kB; CSS 60.02kB / gzip 12.45kB; 3.01s build-stage sample |
+| Lint | No configured lint script in either package; not claimed as run |
+| Final Git whitespace check | `git diff --check`: PASS after documentation cleanup |
+
+Baseline 123/47 tests remain. Backend +8: five security tests, one socket origin test, one punctuated-Hindi parser test and one extra complete Hindi hero parameter case. Frontend +7: four network tests and three speech/recovery tests. One intermediate frontend run exposed an asynchronous socket-cleanup assertion race; the same assertions now wait for React effect cleanup with `waitFor`. A focused 16/16 owner rerun and the final full 54/54 run passed. No assertions were removed or weakened.
+
+```powershell
+# Root: dedicated real integration MongoDB; existing volumes retained
+docker-compose -p chalaksaathi-m2tests -f docker-compose.integration.yml up -d --wait
+# backend/
+$env:M2_TEST_MONGODB_URI='mongodb://127.0.0.1:27018'
+npm test
+# frontend/
+npm test
+npm run build
+# Both package directories, separately
+npm audit --json
+npm audit fix --ignore-scripts
+npm audit --omit=dev --json
+# Root
+git status --short
+git diff --check
+```
+
+`npm audit fix --ignore-scripts` was evaluated in both trees; no compatible fix or lockfile change resulted and the command still exited 1 for unresolved advisories. No `--force` or major upgrades were used. Initial sandboxed Docker/npm-registry access failed; authorized normal Docker/registry access succeeded. Failed audit network attempts were not counted as clean audits. No further functional changes were made during finalization, so the completed 131/54 baseline was preserved without rerunning it unnecessarily.
+
+## Isolated keyless Docker and actual financial evidence
+
+Used `.verification/m5-keyless`, project **`chalaksaathi-m5-keyless`**, loopback **`127.0.0.1:3005`**, its own named MongoDB volume. The source copy excluded `.env*`, `node_modules`, `dist` and coverage; confirmed **zero environment files and no prebuilt dist** before the build. Dockerfiles build from the existing lockfiles with `npm ci` / backend `npm ci --omit=dev`; valid cached dependency layers were reused. Gemini was not configured. This was a fresh isolated source/project verification, not a claim of a network-cold or cache-free image build.
+
+```powershell
+# Root: source snapshot was copied without deleting existing directories/data
+New-Item -ItemType Directory -Force .verification/m5-keyless
+robocopy backend .verification/m5-keyless/backend /E /XD node_modules coverage /XF .env .env.* /NFL /NDL /NJH /NJS /NP
+robocopy frontend .verification/m5-keyless/frontend /E /XD node_modules dist coverage /XF .env .env.* /NFL /NDL /NJH /NJS /NP
+# docker-compose.yml was copied into the snapshot; only its frontend binding
+# changed from 3000:80 to 127.0.0.1:3005:80.
+docker-compose -p chalaksaathi-m5-keyless -f .verification/m5-keyless/docker-compose.yml up -d --build
+# backend/
+node scripts/verify-m5.mjs prepare http://localhost:3005
+node scripts/verify-m5.mjs restart-watch http://localhost:3005
+# Root, while restart-watch is connected
+docker-compose -p chalaksaathi-m5-keyless -f .verification/m5-keyless/docker-compose.yml restart backend
+# backend/
+node scripts/verify-m5.mjs resume http://localhost:3005
+```
+
+All three services started; health returned `db: connected`. Before confirmation, the exact Hindi transcript produced 505000 pending paise, then 475000 after correction, with owner confirmed total still zero and no success event. Explicit confirmation produced exactly one batch: fuel 420000, maintenance 35000, food 20000; balance 1025000. Actual websocket and polling through Nginx passed; linked owner notification, unrelated-workspace isolation, duplicate replay and cancellation without a write passed. A separate ₹25 food save during socket disconnection intentionally brought the verification workspace to **477500 confirmed / 1022500 remaining / two batches**. Reconnect, backend restart and stable-ID replay preserved those figures without a third batch. This later verification state must not be mistaken for the initial single-batch hero expectation. The 55ms local notification sample is not a UI latency measurement or SLA.
+
+The first exact-Hindi Docker check failed before the punctuation fix (505000 remained pending); it did not confirm/save that incorrect draft. The corrected rerun above passed in a fresh workspace. Existing synthetic verification data was retained. No main database/volume cleanup or destructive operation occurred. Port 3000 was not rebuilt during M5 and remains the historical M4 app; review the M5 candidate on **3005**.
+
+Direct HTTP checks passed for the landing page, all four driver pages, owner overview/trips/expenses and all three diagnostic URLs (200 SPA shell), real health/API proxy, response security headers, allowed local Origin and denied foreign Origin (403). Finalization reconfirmed the service and connected DB. These are HTTP checks, not rendered-route or physical voice acceptance.
+
+## Responsive and screenshot evidence
+
+Actual Chrome screenshots were emitted in the preceding work session; no successful PNG download/export was verified and no screenshot files or mockups have been fabricated. The earlier native-window observations are retained as limited evidence. On finalization, the service was healthy but browser inventory reported **browser access host unavailable**. Automatic approval review rejected binding the Chrome window because its URL could not be verified; no indirect browser mechanism was used.
+
+| Requested width | Actual M5 browser evidence | Remaining acceptance |
+| --- | --- | --- |
+| 320px | Before: M4 home at 320×800 had the parked notice below the initial visible area. After: M5 at 320×667 showed the full microphone, status, parked notice, unbroken ₹15,000 and bottom navigation; visually no horizontal overflow on this home view | Pending/corrected/saved/owner states, scroll completion and screenshot export |
+| 360px | Not executed for M5 | Full checklist below |
+| 375px | Not executed for M5 | Full checklist below |
+| 390px | Not executed for M5 | Full checklist below; historical M4 inspection is not an M5 pass |
+| 412px | Not executed for M5 | Full checklist below |
+| 768px | Not executed for M5 | Full checklist below |
+| 1024px | Not executed for M5 | Full checklist below |
+| 1440px | M5 landing screenshot observed: primary/secondary CTAs, illustration and Hindi rendering. Historical populated-owner screenshot belongs to M4 | M5 driver/owner/ledger inspection and export |
+
+No claim of all-width overflow, keyboard, safe-area or cross-device validation is made. Pending confirmation, corrected preview, confirmed-state and populated-owner **M5 browser screenshots remain pending**. Existing automated UI fixtures cover those states and do not substitute for browser images. The source retains safe-area padding, keyboard labels/focus, live status, reduced motion and explicit progress/disabled controls; physical mobile keyboard behavior remains untested.
+
+## Focused security assessment and residual risk
+
+This was a focused source/dependency/local-prototype review, not a comprehensive penetration test or production certification. Final source review confirmed constant internal navigation destinations, with one dynamic trip link whose 24-hex MongoDB ID comes from authorized backend records. No query parameter, transcript, response text or redirect/return URL controls a navigation destination. `openOwnerWindow` constructs a fixed `/owner` on the existing origin, transfers the token only to its same-origin blank child and clears its opener. M5 added no navigation-input, SSR or hydration execution path.
+
+Production audits: backend **0 advisories**; frontend **2 moderate package findings** (`react-router` and dependent `react-router-dom`), representing two underlying advisories. Both installed versions are **6.30.6**:
+
+| Advisory | Affected versions / published fix | Current applicability and mitigation |
+| --- | --- | --- |
+| [GHSA-wrjc-x8rr-h8h6 / CVE-2026-53669](https://github.com/remix-run/react-router/security/advisories/GHSA-wrjc-x8rr-h8h6) | React Router >=6.0.0, <7.18.0; fixed >=7.18.0 | Attacker-supplied paths can cause unexpected external navigation. No such input-to-navigation path was found in this app. Keep internal destinations constant and dynamic segments backend-owned/validated; re-review before adding return URLs, external links from data or user navigation destinations. The vulnerable dependency remains installed. |
+| [GHSA-337j-9hxr-rhxg / CVE-2026-53666](https://github.com/remix-run/react-router/security/advisories/GHSA-337j-9hxr-rhxg) | React Router >=6.4.0, <7.18.0; fixed >=7.18.0 | Publisher limits the issue to Framework/Data Mode manual SSR/hydration with attacker-modifiable error data. This app uses Declarative `BrowserRouter` and client `createRoot`, with no SSR/hydration/deserialized server errors; that execution path is absent. Reassess if architecture changes. |
+
+Publisher advisories were checked during finalization. Neither lists a patched 6.x version; npm proposes a major 7.18.7 upgrade. No safe compatible patch was identified. Major migration was deliberately deferred, not hidden or called remediated. These are documented non-blocking findings for the currently reviewed paths, subject to developer risk acceptance.
+
+Full development trees: **8 package findings each: 5 moderate, 1 high, 2 critical**. Backend production excludes all eight. Frontend has six development findings plus the two production router package findings. Common dev chain: Vitest 2.1.9, `@vitest/mocker`, `tinypool`, nested Vite, `vite-node`, esbuild; backend additionally nodemon/minimatch. Relevant IDs include GHSA-82fw-gwwq-j7x9, GHSA-qxg6-89mg-rqv8, GHSA-5xrq-8626-4rwp, GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr, GHSA-67mh-4wv8-2f99 and backend GHSA-g3hv-75wg-m249. Nested Vite advisories are GHSA-4w7w-66w2-5vf9, GHSA-v6wh-96g9-6wx3, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-587h-7wmj-h5pm, GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22 and GHSA-fx2h-pf6j-xcff. Audit JSON is retained locally in ignored `.verification/m5/`. These are unresolved advisories, not proof of exploitation in the app. Keep dev/test/UI servers private, execute trusted tests in run mode, and ship Nginx static assets/backend production dependencies only. The development toolchain still needs a separately tested dependency-maintenance upgrade; critical development findings are not characterized as a clean overall audit.
+
+Other boundaries reviewed: opaque 43-character demo tokens, hashed server storage and expiry, sessionStorage browser storage, role/workspace/trip scoping, strict input schemas, private server-owned socket rooms, socket expiry and small payloads, schema/grounding/control validation of Gemini output, no raw audio retention, no model DB access. Real integration tests retain tenant, role, concurrent-confirmation, DB-failure and lost-ack recovery coverage. Header-origin checks are browser host/port controls; clients can omit Origin, so authentication remains mandatory. The 30 new demos per IP/15min and general 200 HTTP requests/15min controls are in-memory/single-process; they reset with the process and are not distributed abuse protection. Invalid supplied authorization cannot create a replacement demo.
+
+Final checks covered 111 candidate files and both current served JS/CSS assets: no credential-pattern or known ephemeral verification-token matches were found; only `.env.example` is tracked. No generated dependencies, dist files or verification directories are tracked. This is a bounded pattern check, not a guarantee about all Git history or arbitrary secret formats. Both Docker contexts exclude `.env*`; `.verification/`, dependencies and dist are ignored. Demo authentication is not production-grade identity or long-term private financial storage. Optional Gemini on an open demo can still consume quota through authenticated demo sessions; this candidate is keyless. Public HTTPS, ingress limits, proxy behavior and provider budgets require deployment-time verification. Nginx security headers were verified on document responses; static-asset header inheritance was not audited exhaustively. No production, noisy-road, universal-browser or live Gemini assurance is claimed.
+
+## Remaining developer acceptance and M6 readiness
+
+Follow the exact browser and six-item physical regression checklist in `docs/TESTING.md`. These checks are limited to the speech recovery/punctuation/mobile changes; M3/M4 approvals remain intact. If a check reveals incorrect confirmation, persistence or microphone/TTS overlap, treat it as a release blocker and reopen M5. Missing screenshots alone are a non-blocking evidence gap that may be explicitly accepted; physical regression is still recommended before a public demonstration.
+
+M6 planning readiness: source and local prototype are ready for developer review; repository publication is conditional on approving these residual risks and the final disclosure/secret review. Public HTTPS deployment is **not performed or validated**; it requires a separate approved deployment step and then microphone, Origin/proxy, CSP, socket and persistence checks on the deployed origin. Video recording is ready after the targeted physical smoke test. Pitch-deck preparation can begin after M5 approval, using only verified claims. Final submission is **not ready to claim complete**: public repository/HTTPS decision, video/deck artifacts and final links remain M6 work. No commit, push, public deployment or hackathon submission was performed. Stop here pending explicit M5 developer approval.
+
+---
+
+## M4 manual acceptance — developer-performed, approved
+
+On November 29, 2026 (IST), the project developer explicitly confirmed **8/8 M4 manual acceptance checks passed** and approved progression to M5. These results were developer-performed, separate from the agent's 123 backend/47 frontend automated tests, simulated UI fixtures and typed browser readback.
+
+| Developer-performed check | Result |
+| --- | --- |
+| Owner dashboard remained unchanged before confirmation | PASS |
+| Confirmation successfully saved the expense batch | PASS |
+| Driver balance became ₹10,250 | PASS |
+| Owner dashboard updated automatically without manual refresh | PASS |
+| Owner confirmed expenses became ₹4,750 | PASS |
+| Owner ledger contained all three expense items | PASS |
+| Driver and owner financial totals matched | PASS |
+| Refreshing both tabs preserved the saved data | PASS |
+
+The agent did not independently execute these manual checks. M3's separately reported 8/8 physical microphone/TTS acceptance remains preserved. Neither checklist establishes comprehensive speech accuracy, noisy-environment validation, cross-device compatibility or live Gemini verification.
+
+---
+
 # ChalakSaathi — M4 owner dashboard and authenticated synchronization
 
 Implemented November 28; browser follow-up completed November 29, 2026 (IST). **M4 is ready for review. 123 backend tests, 47 frontend tests, production build, keyless Docker and actual Socket.IO/MongoDB/Nginx integration passed. The developer performed the required synthetic save; the agent verified the populated owner overview, trip detail/settlement, fuel-filtered ledger and all five requested responsive widths. The developer explicitly confirmed the already-open owner tab updated automatically without Refresh or reload. This is developer-performed browser acceptance; no browser update-latency measurement is claimed. M5 has not started.** The developer-performed M3 8/8 physical acceptance is recorded separately below; historical reports are preserved.

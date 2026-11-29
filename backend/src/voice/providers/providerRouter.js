@@ -35,7 +35,7 @@ export async function routeVoiceTranscript(rawTranscript, context = {}, options 
   }
 
   // 2. Escalate to Gemini if configured (or if a mock client is injected for tests)
-  const canUseGemini = Boolean(options.geminiClient) || isGeminiConfigured();
+  const canUseGemini = options.allowGemini !== false && (Boolean(options.geminiClient) || isGeminiConfigured());
   if (canUseGemini) {
     const geminiRes = await parseWithGemini(normalizedTranscript, context, {
       client: options.geminiClient,
