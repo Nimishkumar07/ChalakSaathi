@@ -1,3 +1,27 @@
+## Final release decision — November 30, 2026 (IST)
+
+**M5.3 checkpoint 2b06be8 is approved as the final functional baseline.** The current release branch is release/m53-final. M5.4 checkpoint 8d98ab6 is NOT approved and is preserved unchanged on experimental/m54-natural-voice; no history rewrite or force push. The previously published main remains unchanged pending checkpoint approval. Historical reports below remain historical.
+
+Developer-performed M5.3 physical acceptance: **11 PASS / 1 PARTIAL / 0 FAIL**. Natural Hindi, Hinglish, monetary accuracy, clarification recovery, multiple expenses, correction, TTS naturalness, amount pronunciation, response speed, financial persistence and owner synchronization passed. Microphone/playback interaction was PARTIAL: manual recording stop and transcript Send are still required. Sarvam significantly improved the actual experience on the developer-tested setup; no comprehensive accuracy, noisy-environment, cross-device or measured latency claim follows. Browser/device details were not supplied.
+
+Developer-performed M5.4 results, excluded from release:
+
+| Check | Result |
+| --- | --- |
+| Automatic end-of-speech detection | FAIL |
+| Automatic submission without Send | FAIL |
+| Natural pauses without clipping | PARTIAL |
+| Correction and clarification accuracy | PARTIAL |
+| Spoken confirmation does not save | PASS |
+| Explicit confirmation and owner synchronization | PASS |
+| Silent capture and microphone cleanup | PARTIAL |
+| Playback interruption | NOT TESTED |
+| Cancellation and stale response prevention | NOT TESTED |
+
+M5.4 was worse overall according to the developer. Its 255 backend +105 frontend (360 total) automated cases are experimental evidence only, **not M5.3 release evidence**. No automatic end-of-speech, automatic Sarvam transcript submission, Natural mode preference or streaming voice feature is released. No further feature development is authorized here.
+
+---
+
 # M5.3 speech evaluation and secure local setup
 
 November30,2026 (IST). **Experimental branch only: feat/sarvam-speech-provider**, isolated from reviewed public release `a6176a106c9932976e7ec4ed7639caa5d99e6998`. Main/public release and the developer's existing README edit were preserved. Do not merge/publish this branch without explicit approval. The developer reports the successful release demo is already recorded; that is not M5.3 physical acceptance. Submission deadline remains November30,2026,11:59PM IST. Keep the verified release if enhanced speech fails or physical testing cannot be completed in time.

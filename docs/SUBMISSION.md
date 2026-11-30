@@ -1,3 +1,27 @@
+## Final release decision — November 30, 2026 (IST)
+
+**M5.3 checkpoint 2b06be8 is approved as the final functional baseline.** The current release branch is release/m53-final. M5.4 checkpoint 8d98ab6 is NOT approved and is preserved unchanged on experimental/m54-natural-voice; no history rewrite or force push. The previously published main remains unchanged pending checkpoint approval. Historical reports below remain historical.
+
+Developer-performed M5.3 physical acceptance: **11 PASS / 1 PARTIAL / 0 FAIL**. Natural Hindi, Hinglish, monetary accuracy, clarification recovery, multiple expenses, correction, TTS naturalness, amount pronunciation, response speed, financial persistence and owner synchronization passed. Microphone/playback interaction was PARTIAL: manual recording stop and transcript Send are still required. Sarvam significantly improved the actual experience on the developer-tested setup; no comprehensive accuracy, noisy-environment, cross-device or measured latency claim follows. Browser/device details were not supplied.
+
+Developer-performed M5.4 results, excluded from release:
+
+| Check | Result |
+| --- | --- |
+| Automatic end-of-speech detection | FAIL |
+| Automatic submission without Send | FAIL |
+| Natural pauses without clipping | PARTIAL |
+| Correction and clarification accuracy | PARTIAL |
+| Spoken confirmation does not save | PASS |
+| Explicit confirmation and owner synchronization | PASS |
+| Silent capture and microphone cleanup | PARTIAL |
+| Playback interruption | NOT TESTED |
+| Cancellation and stale response prevention | NOT TESTED |
+
+M5.4 was worse overall according to the developer. Its 255 backend +105 frontend (360 total) automated cases are experimental evidence only, **not M5.3 release evidence**. No automatic end-of-speech, automatic Sarvam transcript submission, Natural mode preference or streaming voice feature is released. No further feature development is authorized here.
+
+---
+
 # ChalakSaathi — Round 2 submission package
 
 Prepared November 29, 2026 (IST). Deadline supplied by developer: **November 30, 2026, 11:59 PM IST**. These materials describe an implemented local prototype; submission is not complete and has not been sent. Confirm the actual dashboard requirements before final submission. See [demo script](DEMO_SCRIPT.md), [pitch content](PITCH_CONTENT.md), [testing](TESTING.md) and [release evidence](walkthrough.md).
@@ -12,7 +36,7 @@ Prepared November 29, 2026 (IST). Deadline supplied by developer: **November 30,
 
 **Differentiators demonstrated:** finite Hindi/Hinglish number handling; multiple expenses per utterance/across turns; amount-only recovery; contextual cancellation; integer-paise server totals; durable drafts and replay-safe confirmation; owner notifications after persistence. These describe features, not market uniqueness or measured superiority.
 
-**Stack/architecture:** React 19/Vite/Tailwind/Lucide; Express/Node22, Mongoose/MongoDB7, Zod, Socket.IO; optional @google/genai. Nginx serves the production SPA and proxies API/socket traffic to an internal backend. Browser speech handles capture/playback. The model is a parser only; server validation, authorization, arithmetic and writes remain deterministic.
+**Stack/architecture:** React 19/Vite/Tailwind/Lucide; Express/Node22, Mongoose/MongoDB7, Zod, Socket.IO; optional @google/genai. Nginx serves the production SPA and proxies API/socket traffic to an internal backend. Browser speech or optional Sarvam saaras:v4 STT and bulbul:v4-flash TTS handle capture/playback. Enhanced transcripts require manual Stop, review and Send; financial confirmation remains separate. Provider credentials stay backend-only, behind consent, workspace allowlisting and persistent cost protection. The model is a parser only; server validation, authorization, arithmetic and writes remain deterministic.
 
 ## Verified links and outstanding assets
 
@@ -39,12 +63,12 @@ Literal-clone verification of the M6 release commit, including both hero scenari
 | Working voice-first end-to-end prototype | Implemented; developer physical5/5 plus automated215/64 and actual local persisted flows |
 | Docker Compose and exposed app port | Committed three-service config, frontend3000; backend/Mongo internal |
 | Startup without .env/API key | Compose explicit defaults, keyless images; isolated clone result in walkthrough |
-| Complete configuration example | `.env.example`: all six runtime variables; no secret values |
+| Complete configuration example | `.env.example`: runtime and optional speech settings; no secret values |
 | No committed secrets found | Bounded history scan:259 blobs at baseline, no credential-pattern matches; expanded release scan in walkthrough. Not a guarantee for every possible secret format |
 | Approximately300+ original implementation lines | Git contains seven milestone commits at baseline;64 application source files /5474 lines at9bfe9a3, excluding tests, dependencies, generated files, docs and lockfiles. `git log --numstat -- backend/src frontend/src` records incremental work. This proves substantial tracked implementation, not independently certified authorship/originality |
 | Clear setup/usage | README quickstart, linked owner, speech limitations, exact examples; submission/demo/pitch documents |
 
-No Wispr Flow SDK/API integration exists: recognition is browser SpeechRecognition. If the actual rules require a specific API integration beyond these supplied requirements, developer must resolve that eligibility question; do not claim compliance with an unverified rule.
+No Wispr Flow SDK/API integration exists: recognition uses browser SpeechRecognition or optional Sarvam. If the actual rules require a specific API integration beyond these supplied requirements, developer must resolve that eligibility question; do not claim compliance with an unverified rule.
 
 ## Dependencies, cost and availability
 

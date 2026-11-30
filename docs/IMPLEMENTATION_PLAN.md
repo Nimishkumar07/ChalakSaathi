@@ -42,3 +42,26 @@ Developer approved local preparation and authorized public Nimishkumar07/ChalakS
 ## M5.3 isolated enhancement — November30,2026 (IST)
 
 Developer authorized feat/sarvam-speech-provider from a6176a1, preserving main and recorded release demo. Targeted clarification/currency-context fix; optional authenticated/private-budget Sarvam STT and referenced-response MP3TTS implemented with browser defaults/fallback and no dependencies.247backend/84frontend passes,zero skips,production build,keyless3010,both real hero/restart/owner/replay checks. Two actual liveTTS HTTP samples passed; no recordings/liveSTT/mode comparison or physical M5.3 approval.26-command matrix and four-configuration physical checklist pending. See M53_SPEECH_EVALUATION/current walkthrough. No merge/push/deploy/submit; retain verified public release if deadline/reliability makes enhanced mode unsuitable. Developer approval required before integration.
+
+
+## Final release decision — November 30, 2026 (IST)
+
+**M5.3 checkpoint 2b06be8 is approved as the final functional baseline.** The current release branch is release/m53-final. M5.4 checkpoint 8d98ab6 is NOT approved and is preserved unchanged on experimental/m54-natural-voice; no history rewrite or force push. The previously published main remains unchanged pending checkpoint approval. Historical reports below remain historical.
+
+Developer-performed M5.3 physical acceptance: **11 PASS / 1 PARTIAL / 0 FAIL**. Natural Hindi, Hinglish, monetary accuracy, clarification recovery, multiple expenses, correction, TTS naturalness, amount pronunciation, response speed, financial persistence and owner synchronization passed. Microphone/playback interaction was PARTIAL: manual recording stop and transcript Send are still required. Sarvam significantly improved the actual experience on the developer-tested setup; no comprehensive accuracy, noisy-environment, cross-device or measured latency claim follows. Browser/device details were not supplied.
+
+Developer-performed M5.4 results, excluded from release:
+
+| Check | Result |
+| --- | --- |
+| Automatic end-of-speech detection | FAIL |
+| Automatic submission without Send | FAIL |
+| Natural pauses without clipping | PARTIAL |
+| Correction and clarification accuracy | PARTIAL |
+| Spoken confirmation does not save | PASS |
+| Explicit confirmation and owner synchronization | PASS |
+| Silent capture and microphone cleanup | PARTIAL |
+| Playback interruption | NOT TESTED |
+| Cancellation and stale response prevention | NOT TESTED |
+
+M5.4 was worse overall according to the developer. Its 255 backend +105 frontend (360 total) automated cases are experimental evidence only, **not M5.3 release evidence**. No automatic end-of-speech, automatic Sarvam transcript submission, Natural mode preference or streaming voice feature is released. No further feature development is authorized here.

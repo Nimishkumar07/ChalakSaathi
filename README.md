@@ -1,28 +1,73 @@
-> **Experimental M5.3 branch only — not merged/published.** Optional Sarvam STT/TTS and clarification-context recovery are being reviewed in `feat/sarvam-speech-provider`, based on public release `a6176a1`. Defaults remain keyless browser speech.247backend/84frontend automated passes and two actual TTS HTTP samples do not establish human STT improvement or new physical acceptance. See [secure setup, observations and26-command evaluation](docs/M53_SPEECH_EVALUATION.md). Keep the verified release until developer approval.
+# 🚛 ChalakSaathi — हर सफ़र का साथी
 
-# ChalakSaathi — हर सफ़र का साथी
+### Speak. Track. Settle.
 
-[Public GitHub repository](https://github.com/Nimishkumar07/ChalakSaathi) · Reviewed release `4b60f17` · Keyless Docker public-clone verification passed.
+**A Hindi/Hinglish voice-first expense assistant for Indian truck drivers and small fleet owners.**
 
-**Speak. Track. Settle.** A voice-first expense prototype for Indian commercial truck drivers and small fleet owners, built for the Scaler × Wispr Flow Build for Bharat hackathon.
+From diesel and punctures to food and tolls, expenses accumulate throughout a truck journey. Remembering every cash payment and reconciling it with the fleet owner can be difficult.
 
-Cash spent on fuel, food and repairs is easy to forget between stops; later reconciliation leaves drivers and owners reconstructing a trip from incomplete notes. ChalakSaathi lets a driver record Hindi/Hinglish expenses while **safely parked**, review and correct them, and explicitly confirm a shared trip ledger. It is not intended for use while driving. This is an evaluated prototype, not a deployed fleet service or measured business outcome.
+**ChalakSaathi turns natural conversations into an accurate, shared trip-expense ledger.**
 
-## Run in Docker — no key or .env required
+Drivers can speak their expenses in Hindi or Hinglish, review recognized amounts, make corrections and explicitly confirm their entries. Fleet owners see the updated financial records automatically.
 
-Install Docker with Compose, start its engine, then run from the repository root:
+Built for **Scaler × Wispr Flow — Build for Bharat Hackathon**.
 
-```sh
+### How It Works
+
+**🎙️ Speak → 🧠 Understand → ✏️ Correct → ✅ Confirm → 📊 Sync**
+
+1. **Speak naturally:** Record one or multiple trip expenses in Hindi/Hinglish.
+2. **Review and clarify:** Inspect extracted categories and amounts; correct misunderstandings through conversation.
+3. **Confirm explicitly:** Nothing is saved until the driver approves the complete expense batch.
+4. **Track instantly:** The owner dashboard updates after confirmed expenses are persisted.
+
+### Example Conversation
+
+**Driver:** तीन हजार का डीजल भरवाया।
+
+**ChalakSaathi:** डीजल ₹3,000।
+
+**Driver:** पंचर बनवाने में साढ़े चार सौ लगे।
+
+**ChalakSaathi:** पंचर ₹450। कुल ₹3,450।
+
+**Driver:** और खाने में दो सौ।
+
+**ChalakSaathi:** खाने ₹200। कुल ₹3,650।
+
+**Driver:** नहीं, खाना तीन सौ का था।
+
+**ChalakSaathi:** खाने ₹300। अब कुल ₹3,750। सेव कर दूँ?
+
+**Driver:** हाँ, कर दो।
+
+**Result:** One confirmed ₹3,750 expense batch, leaving ₹11,250 from the ₹15,000 trip advance. The linked owner dashboard automatically refreshes its confirmed totals.
+
+> **Prototype and safety:** Use ChalakSaathi only while safely parked. The application uses fictional demo data and is not a production fleet-management service.
+
+### Speech options
+
+Start with browser recognition and browser playback, or type any command. Optional **Sarvam STT (saaras:v4)** and **Sarvam TTS (bulbul:v4-flash)** improve the Hindi experience on the developer-tested setup. Enhanced recording requires **manual Stop → review transcript → Send**. Review categories and amounts, then explicitly confirm the pending batch; recognition alone never saves an expense.
+
+Sarvam is opt-in: backend-only credentials, explicit third-party-processing consent, a workspace allowlist and an atomic persistent lifetime reservation budget are required. No private key is needed for evaluator startup. See [secure optional setup](docs/M53_SPEECH_EVALUATION.md).
+
+### Quick Start
+
+No API key or `.env` file required.
+
+```bash
+git clone https://github.com/Nimishkumar07/ChalakSaathi.git
+cd ChalakSaathi
 docker compose up --build
 ```
 
-On the developer's Windows host the available equivalent is:
+Open **http://localhost:3000** to explore the driver and linked owner demo.
 
-```powershell
-docker-compose up --build
-```
+[Source code](https://github.com/Nimishkumar07/ChalakSaathi) · [Architecture](docs/ARCHITECTURE.md) · [Testing evidence](docs/TESTING.md)
+ Stop with `docker compose stop` (legacy: `docker-compose stop`). Keep the volume to retain records; do not remove existing project data. Only Nginx is published on port 3000; backend and MongoDB stay inside the Compose network. The default port binds to host interfaces: use only fictional data and appropriate firewall controls. Port conflicts require freeing that port or a separate verification configuration.
 
-Open **http://localhost:3000**. Startup needs Docker image/npm registry access; no Gemini, Atlas, AWS or paid service account is required. MongoDB uses a named persistent volume. Stop with `docker compose stop` (legacy: `docker-compose stop`). Keep the volume to retain records; do not remove existing project data. Only Nginx is published on port 3000; backend and MongoDB stay inside the Compose network. The default port binds to host interfaces: use only fictional data and appropriate firewall controls. Port conflicts require freeing that port or a separate verification configuration.
+
+
 
 ## Try driver and linked owner
 
@@ -73,15 +118,15 @@ The LLM parses only. Backend authorization, strict schemas and monetary groundin
 
 ## Verification and release state
 
-**M5.2 is fully developer-approved.** Recorded agent verification: **215 backend and 64 frontend tests passed, zero failures/skips**, including real MongoDB/Socket.IO; production build and isolated keyless Docker passed. Developer-performed physical acceptance: **5/5 M5.2 checks passed**. Historical M3 8/8 physical and M4 8/8 manual approval are retained. These manual results are separate from automated fixtures; no comprehensive accuracy/noise/cross-device claim follows.
+**M5.3 is the approved final functional baseline.** Release automated baseline: **247 backend and 84 frontend tests passed, zero failures/skips**, including real MongoDB/Socket.IO; production build and isolated keyless Docker passed. Developer-performed M5.3 physical acceptance: **11 PASS, 1 PARTIAL, 0 FAIL**. Sarvam significantly improved the actual tested voice experience; manual recording stop and Send remain known UX limitations. Historical M3 8/8 physical and M4 8/8 manual approval are retained. These manual results are separate from automated fixtures; no comprehensive accuracy/noise/cross-device claim follows.
 
-M6 freezes that functional baseline and prepares a local release checkpoint, literal-clone verification and submission materials. See [current release report](docs/walkthrough.md), [test evidence](docs/TESTING.md) and [submission checklist](docs/SUBMISSION.md). Public GitHub publication and unauthenticated public-clone Docker verification passed; video, finished PDF deck and optional hosting remain outstanding. Supplied deadline: **November 30, 2026, 11:59 PM IST**; developer must review and submit.
+The final release branch is prepared locally for developer checkpoint approval. The public repository still contains the previously published release until the approved merge/push. M5.4 automatic stopping/submission failed physical acceptance and is excluded; its experimental branch is preserved. See [release report](docs/walkthrough.md), [test evidence](docs/TESTING.md) and [submission checklist](docs/SUBMISSION.md). Deadline: **November 30, 2026, 11:59 PM IST**.
 
 Production audit: backend zero findings; frontend two moderate React Router package findings. Current constant/backend-owned navigation and client-only rendering avoid the reviewed advisory paths; vulnerable versions remain installed. Both full development trees retain eight findings each, including high/critical development findings. See [security assessment](docs/TESTING.md#security-applicability-and-remaining-limitations) and walkthrough for IDs, scope and mitigations. Do not expose Vite/Vitest/nodemon development servers. No forced major migration was made immediately before release.
 
 ## Local development and configuration
 
-Node.js 22 is used in Docker. In `backend` and `frontend` run `npm ci`. For local backend development, copy `.env.example` to `backend/.env`, set `MONGODB_URI` to a reachable local MongoDB and run `npm run dev`; run `npm run dev` in `frontend`. Vite proxies API/socket traffic to backend port 5000. The example contains all supported runtime configuration: `PORT`, `MONGODB_URI`, `NODE_ENV`, `DEMO_MODE`, optional `GEMINI_API_KEY` and `GEMINI_MODEL`. Integration tests additionally use `M2_TEST_MONGODB_URI`.
+Node.js 22 is used in Docker. In `backend` and `frontend` run `npm ci`. For local backend development, copy `.env.example` to `backend/.env`, set `MONGODB_URI` to a reachable local MongoDB and run `npm run dev`; run `npm run dev` in `frontend`. Vite proxies API/socket traffic to backend port 5000. The example includes optional Sarvam speech models, consent/allowlist/budget settings and runtime configuration: `PORT`, `MONGODB_URI`, `NODE_ENV`, `DEMO_MODE`, optional `GEMINI_API_KEY` and `GEMINI_MODEL`. Integration tests additionally use `M2_TEST_MONGODB_URI`.
 
 Keys are backend-only and optional. Compose intentionally does not inject a host `.env` key. A separately approved local override may pass a securely configured replacement key; never paste keys into chat, frontend variables, logs, images or Git. Revoke any chat-exposed key. No live Gemini success is claimed; model availability, pricing and quota must be checked before use. Leave a public demo keyless unless provider budgets and access controls are independently reviewed.
 

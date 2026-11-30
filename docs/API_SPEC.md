@@ -1,3 +1,5 @@
+> Current release status: M5.3 2b06be8 is developer-approved for final functional release. Historical experimental labels below predate that decision. Manual Sarvam Stop/review/Send and explicit financial confirmation remain required; M5.4 application changes are excluded.
+
 # API specification v1.0
 Base /api/v1. JSON. Errors: {success:false,error:{code,message}}; use 400 validation, 401 missing session, 403 unauthorized, 404 missing, 409 stale revision, 429 rate limit, 503 dependency unavailable. Do not leak stack traces. Demo token via Authorization Bearer; scope all queries to server-authenticated workspace and role.
 ## Routes

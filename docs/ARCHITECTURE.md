@@ -1,3 +1,5 @@
+> Current release status: M5.3 2b06be8 is developer-approved for final functional release. Historical experimental labels below predate that decision. Manual Sarvam Stop/review/Send and explicit financial confirmation remain required; M5.4 application changes are excluded.
+
 # Architecture v1.0
 Modular monolith: React/Vite/JavaScript, Tailwind, Lucide, optional shadcn and Recharts; Express, Mongoose, Zod, Gemini @google/genai, Socket.IO optional, Vitest/Supertest. Pin compatible versions and lockfiles. Browser SpeechRecognition (including webkit prefix) and SpeechSynthesis behind adapters; test Hindi on actual Chrome. Browser STT may require network and TTS Hindi voice may be absent. Never simulate microphone success.
 ## Structure
