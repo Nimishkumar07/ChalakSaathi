@@ -61,10 +61,13 @@ cd ChalakSaathi
 docker compose up --build
 ```
 
+On this Windows host, use **docker-compose up --build** instead. No environment file is required.
+
 Open **http://localhost:3000** to explore the driver and linked owner demo.
 
 [Source code](https://github.com/Nimishkumar07/ChalakSaathi) · [Architecture](docs/ARCHITECTURE.md) · [Testing evidence](docs/TESTING.md)
- Stop with `docker compose stop` (legacy: `docker-compose stop`). Keep the volume to retain records; do not remove existing project data. Only Nginx is published on port 3000; backend and MongoDB stay inside the Compose network. The default port binds to host interfaces: use only fictional data and appropriate firewall controls. Port conflicts require freeing that port or a separate verification configuration.
+
+Stop with `docker compose stop` (legacy: `docker-compose stop`). Keep the volume to retain records; do not remove existing project data. Only Nginx is published on port 3000; backend and MongoDB stay inside the Compose network. The default port binds to host interfaces: use only fictional data and appropriate firewall controls. Port conflicts require freeing that port or a separate verification configuration.
 
 
 

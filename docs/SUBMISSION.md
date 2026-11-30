@@ -1,3 +1,7 @@
+## Current final checkpoint
+
+Final functional baseline is approved M5.3 2b06be8 on local release/m53-final, pending final checkpoint/publication approval. Fresh complete suites247backend/84frontend passed (zero skips/failures), production build and actual clean-clone keyless Docker3012/both heroes/owner/restart/replay passed. M5.4 excluded. Private localhost:3010 restored with its original ledger and ₹30 cap; ₹3.98 reservation headroom at verification. Full exact evidence: [walkthrough](walkthrough.md) and [testing](TESTING.md). The existing public URL below still serves the prior published release until the developer-approved push. Demo video/PDF links remain developer-owned outstanding assets; no automatic submission, automatic silence stopping or streaming claim belongs in them.
+
 ## Final release decision — November 30, 2026 (IST)
 
 **M5.3 checkpoint 2b06be8 is approved as the final functional baseline.** The current release branch is release/m53-final. M5.4 checkpoint 8d98ab6 is NOT approved and is preserved unchanged on experimental/m54-natural-voice; no history rewrite or force push. The previously published main remains unchanged pending checkpoint approval. Historical reports below remain historical.

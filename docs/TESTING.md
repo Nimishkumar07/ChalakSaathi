@@ -1,3 +1,48 @@
+# Final M5.3 release verification — November 30, 2026 (IST)
+
+Release branch: **release/m53-final**, functional source exactly **2b06be848a3aff8d23c839cc7f41d3282159c3c6**. Documentation candidate d0eddc3 was literally cloned locally; the final evidence update changes documentation only. M5.4 8d98ab6 is retained on **experimental/m54-natural-voice**, excluded from release ancestry. Main/public release remains a6176a1 pending developer checkpoint approval. No force push/history rewrite, functional change, dependency upgrade or public publication occurred. Developer README improvements are incorporated into the release README; the original uncommitted main-worktree README remains untouched.
+
+## Actual agent-executed release checks
+
+| Check | Command / observed result |
+| --- | --- |
+| Dependency installation | npm ci in each release package; passed, lockfiles unchanged |
+| Backend complete suite | M2_TEST_MONGODB_URI=mongodb://127.0.0.1:27018; npm test -- --maxWorkers=1 --minWorkers=1: **247 passed, 0 failed/skipped, 11 files, 51.97 s** |
+| Frontend complete suite | npm test -- --maxWorkers=1 --minWorkers=1: **84 passed, 0 failed/skipped, 6 files, 73.71 s** |
+| Production build | npm run build: **PASS**, 1644 modules, 11.08 s; JS437.96 kB/gzip132.31, CSS60.02 kB/gzip12.45 |
+| Private restored image build | M5.3 source, production frontend build passed in5.10 s; no old M5.4 image used |
+| Clean source clone | git clone --no-hardlinks --single-branch --branch release/m53-final D:/ChalakSaathi .verification/m53-final-clone; no .env, dependencies or dist copied into clone |
+| Keyless Docker | docker-compose -p chalaksaathi-m53-final-clone -f .verification/m53-final/docker-compose.keyless.yml up -d --build: **PASS**; isolated loopback3012, own retained Mongo volume; overlay only changes contexts/host binding |
+| Runtime defaults | actual config browser/browser, Sarvam/Gemini keys absent, paid budget0; authenticated speech/config browser/browser; nginx -t passed; health DB connected |
+| Missing-key boundary | actual authenticated POST speech/transcribe returns503 SPEECH_DISABLED before provider work; no paid call |
+| Actual financial API verification | ignored helper node backend/.verification/verify-final-api.mjs prepare http://localhost:3012: **PASS**; original505000→475000 paise, confirmed balance1025000; multi-capture300000→345000→365000→375000, confirmed balance1125000; one batch per scenario |
+| Financial and owner safeguards | no owner totals/write/event before explicit confirmation; actual linked-owner REST/WebSocket agreement, polling transport,0 foreign events; duplicate confirmation reuses same batch;20 queries no unexpected429 |
+| Restart | helper restart-watch; docker-compose ... restart mongo backend; helper resume: **PASS**; established socket reconnected, both heroes retained, duplicate replay unchanged, partial320000 draft/category recovered to365000 then cancelled without changing confirmed375000 |
+| Browser fallback | existing speech/enhancedSpeech automated simulations cover browser providers, all four STT/TTS combinations, missing config, provider errors, review, cancellation, playback cleanup; physical acceptance separately reported below |
+| Source equivalence | all70 application source files equal M5.3 and clean clone; package manifests/lockfiles/root Compose unchanged from2b06be8 |
+| Bounded credential/artifact check |134candidate files,299reachable blobs and4served JS/CSS assets:0supported credential-pattern/exact local-key/known verification-token matches;0prohibited env/dependency/build artifacts. Not a comprehensive security certification |
+| Whitespace | git diff --check passed; normal Windows line-ending warnings only |
+
+These are release M5.3 **331 automated cases**, not M5.4's360. Real Mongo financial integration29 and Socket.IO integration11 are included. Provider HTTP/audio lifecycle mocks are not physical recognition tests. No new paid STT/TTS/live Gemini call or rendered screenshot was performed. Prior browser-access restrictions remain respected. Production dependency disclosures remain unchanged: backend0, frontend2moderate React Router findings; full development trees8findings each. See the retained advisory identifiers/applicability sections; no dependency upgrade or new audit result is implied.
+
+## Private restore and compatibility evidence
+
+The private candidate remains **http://localhost:3010** on the SAME chalaksaathi-m53-keyless project/Mongo volume. Schemas, indexes, financial payloads, confirmation recovery and expense storage are unchanged between2b06be8 and8d98ab6; no migration is required. Before/after full-document SHA256 digests matched for all existing workspaces(10),users(20),vehicles(10),trips(10),expense batches(10) and the lifetime usage record(1). No in-flight committing sessions existed. Existing browser auth identities were not rotated; verification creates only a separate normal scoped auth session. No volume reset or record cleanup occurred. Existing voice-session records remain; ordinary expiry/TTL behavior is unchanged.
+
+M5.4's extra automatic submission field is rejected by M5.3's strict API schema; its hashed automatic replay cannot be promoted to a new explicit replay. Reload the driver and owner tabs to load M5.3 assets; do not keep using a stale M5.4 tab. Existing explicit replay/commit compatibility is retained. If a stale experimental request reports conflict, recover/read the session and ledger first; do not resend a confirmation with a new ID just to bypass a conflict. No automatic pending draft is saved by restoring the runtime.
+
+Authenticated private config reports Sarvam/Sarvam; the existing backend-only key is present, Gemini off, same single authorized workspace. Settings retain saaras:v4/hi-IN/transcribe and bulbul:v4-flash/hi-IN/aayan_hi_conversational/pace0.95. **Lifetime cap3000 paise (₹30), reserved2602 paise (₹26.02), remaining398 paise (₹3.98)**. No reset/increase or new paid agent call. Authorized workspace ledger at verification:6batches,total1125000paise,balance375000paise, unchanged by restoration. Reservation totals are conservative safeguards, not a vendor invoice. Browser/typed fallback remains usable if budget is exhausted. Private settings/keys/counters are not included in public defaults.
+
+## Evaluator startup and publication plan
+
+After the approved publication, clone the public repository and run **docker-compose up --build** on this host (docker compose up --build where supported); open localhost:3000. No .env/API key is required. Browser STT/TTS and typed input are evaluator defaults. Use fictional data and preserve Docker volumes. Enhanced Sarvam requires separately secured opt-in backend configuration; review every recognized transcript, manual Send and then explicit financial confirmation.
+
+The complete reviewed release diff is main...release/m53-final; the changes after2b06be8 are documentation only. Main is an ancestor, so the intended integration is a fast-forward of release/m53-final after developer approval, retaining all M5.3/milestone history and excluding M5.4. Reconcile the preserved user README edit before switching/updating the dirty main worktree; its product text is already integrated here. Then push the approved main checkpoint normally, verify the unauthenticated public commit/clone and update submission URLs/assets as needed. No push, merge into main, public deployment or submission was performed in this task. Final commit is reported in the handoff rather than self-referenced inside its own tree.
+
+Release limits remain manual recording Stop/Send, browser/voice availability, optional paid budget/provider dependence, finite deterministic parsing, prototype demo identity and single-process infrastructure. No automatic stopping/submission, streaming speech, comprehensive speech/noise/cross-device accuracy or live Gemini claim. Video/PDF/final dashboard submission remain developer actions. M5.3 functional acceptance is already supplied; await approval of this exact final release checkpoint before publication.
+
+---
+
 ## Final release decision — November 30, 2026 (IST)
 
 **M5.3 checkpoint 2b06be8 is approved as the final functional baseline.** The current release branch is release/m53-final. M5.4 checkpoint 8d98ab6 is NOT approved and is preserved unchanged on experimental/m54-natural-voice; no history rewrite or force push. The previously published main remains unchanged pending checkpoint approval. Historical reports below remain historical.
