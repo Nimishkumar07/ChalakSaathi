@@ -6,6 +6,7 @@ import config from './config/index.js';
 import healthRouter from './routes/health.js';
 import financialRouter from './routes/financial.js';
 import voiceDiagnosticRouter from './routes/voiceDiagnostic.js';
+import speechRouter from './routes/speech.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { sameOriginOnly, demoCreationLimiter } from './middleware/demoSecurity.js';
 import { authenticate } from './services/demoAuth.js';
@@ -46,6 +47,7 @@ app.post('/api/v1/auth/demo', demoCreationLimiter());
 // --------------- Routes ---------------
 app.use('/api/v1', healthRouter);
 app.use('/api/v1/diagnostics/voice-engine', voiceDiagnosticRouter);
+app.use('/api/v1/speech', speechRouter);
 app.use('/api/v1', financialRouter);
 
 // --------------- Error handling ---------------

@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { useSpeechRecognition } from './useSpeechRecognition.js';
+import { useSelectedRecognition } from './useCloudRecognition.js';
 import { fetchJSON } from '../services/network.js';
-import { useSpeechSynthesis } from './useSpeechSynthesis.js';
+import { useAssistantSpeech } from './useAssistantSpeech.js';
 
 /**
  * Orchestrates STT, TTS, and backend voice-engine session turns.
@@ -35,7 +35,10 @@ export function useVoiceSession({
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
-  const tts = useSpeechSynthesis();
+  const [speechConfig, setSpeechConfig] = useState({ stt: 'browser', tts: 'browser' });
+  const [speechNotice, setSpeechNotice] = useState(null);
+  const tts = useAssistantSpeech({ token, provider: speechConfig.tts });
+  useEffect(() => { if (!autoSpeak) tts.stop(); }, [autoSpeak, tts.stop]);
 
   const ensureSession = useCallback(async () => {
     if (sessionIdRef.current) return sessionIdRef.current;
@@ -125,6 +128,7 @@ export function useVoiceSession({
       revisionRef.current = data.revision;
       setRevision(data.revision);
       setTurnResult(data);
+      tts.setResponseContext({ sessionId: sid, requestId, revision: data.revision }, data.responseText);
 
       if (autoSpeak && data.responseText) {
         // Stop mic before speaking to prevent feedback loops
@@ -156,9 +160,11 @@ export function useVoiceSession({
     }
   }, [apiBase, language, autoSpeak, ensureSession, tts, token, responseLanguage, isUncertain, authExpired, sessionExpired]);
 
-  const stt = useSpeechRecognition({
+  const stt = useSelectedRecognition({
+    token, provider: speechConfig.stt,
     language,
     onFinalTranscript: (transcript, _confidence, details) => {
+      if (details?.requiresReview) { setRecognizedTranscript(transcript); setUiState('review_transcript'); return; }
       submitTranscript(transcript, details);
     },
   });
@@ -184,6 +190,7 @@ export function useVoiceSession({
     setUiState('idle');
     tts.stop();
     setApiError(null);
+    setRecognizedTranscript('');
     stt.startListening();
   }, [tts, stt, isUncertain, authExpired, sessionExpired]);
 
@@ -192,6 +199,18 @@ export function useVoiceSession({
     if (uiState === 'listening') setUiState('idle');
   }, [stt, uiState]);
 
+  const enableEnhancedSpeech = useCallback(async () => {
+    stt.stopListening(); tts.stop();
+    try {
+      const { response, data } = await fetchJSON('/api/v1/speech/config', { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok || !data.success) throw new Error('Unavailable');
+      if (!mountedRef.current) return;
+      setSpeechConfig({ stt: data.stt === 'sarvam' ? 'sarvam' : 'browser', tts: data.tts === 'sarvam' ? 'sarvam' : 'browser' });
+      setSpeechNotice(data.stt === 'sarvam' || data.tts === 'sarvam' ? 'Sarvam सक्रिय है। रिकॉर्डिंग के बाद शब्द जाँचकर भेजें।' : 'इस कार्यक्षेत्र में Sarvam सक्रिय नहीं है। ब्राउज़र आवाज़ या लिखकर इस्तेमाल करें।');
+    } catch { if (mountedRef.current) setSpeechNotice('उन्नत आवाज़ उपलब्ध नहीं है। ब्राउज़र आवाज़ या लिखकर बताएं।'); }
+  }, [token, stt, tts]);
+  const useBrowserSpeech = useCallback(() => { stt.stopListening(); tts.stop(); setSpeechConfig({ stt: 'browser', tts: 'browser' }); setSpeechNotice('ब्राउज़र आवाज़ सक्रिय है।'); }, [stt, tts]);
+
   const resetSession = useCallback(async () => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
@@ -199,6 +218,7 @@ export function useVoiceSession({
     try {
     stt.stopListening();
     tts.stop();
+    tts.setResponseContext(null);
     stt.resetTranscript();
 
     if (sessionIdRef.current) {
@@ -242,6 +262,7 @@ export function useVoiceSession({
       if (!mountedRef.current) return null;
       if (!res.ok || !data.success) throw Object.assign(new Error(data?.error?.message || 'Cannot recover session.'), { status: res.status, code: data?.error?.code });
       const state = data.session;
+      tts.stop(); tts.setResponseContext(null);
       sessionIdRef.current = state.id;
       revisionRef.current = state.revision;
       setSessionId(state.id); setRevision(state.revision);
@@ -284,5 +305,7 @@ export function useVoiceSession({
     submitTranscript,
     resetSession,
     restoreSession,
+    finishMic: stt.finishListening || stopMic,
+    speechConfig, speechNotice, enableEnhancedSpeech, useBrowserSpeech,
   };
 }

@@ -3,6 +3,8 @@ import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import app from '../src/app.js';
+import config from '../src/config/index.js';
+import { reserveSpeechCost } from '../src/services/sarvamSpeech.js';
 import { AuthSession, DemoWorkspace, ExpenseBatch, Trip, VoiceSession, ensureFinancialIndexes } from '../src/models/index.js';
 import { initializeWorkspace, authenticate, hashToken } from '../src/services/demoAuth.js';
 import { canonicalPayload, commitExpenses, financialSummary } from '../src/services/expenses.js';
@@ -39,6 +41,43 @@ suite('Real isolated MongoDB financial integration', () => {
     console.log(`Integration database: ${dbName} (retained; no main DB cleanup)`);
   }, 30000);
   afterAll(async () => { vi.restoreAllMocks(); await mongoose.disconnect(); });
+
+  it('retains maintenance and correction context durably across repeated amount-only conflicts', async () => {
+    const d = await demo(), s = await voice(d);
+    await turn(s, 'पंचर बनाने में 450 लगे', { alternatives: ['पंचर बनाने में 400 लगे'] });
+    await turn(s, 'आरएस 400', { alternatives: ['450'] });
+    const held = await api(d.token, 'get', `/voice/sessions/${s.id}`);
+    expect(held.body.session.clarificationContext).toMatchObject({ field: 'amount', category: 'maintenance', queue: [] });
+    const ready = await turn(s, '400'); expect(ready.body.pendingAction.expenses).toMatchObject([{ category: 'maintenance', amountPaise: 40000 }]); expect(ready.body.clarificationContext).toBeNull();
+    expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(0);
+    const saved = await turn(s, 'हां सेव कर दो'); expect(saved.body.savedBatchId).toBeDefined();
+    await api(d.token, 'post', `/voice/sessions/${s.id}/turn`, saved.input); expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(1);
+  });
+
+  it('atomically reserves a deployment-wide speech budget in real MongoDB without resetting it', async () => {
+    const attempts = await Promise.allSettled([reserveSpeechCost(10, 12), reserveSpeechCost(10, 12)]);
+    expect(attempts.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.filter(r => r.status === 'rejected')[0].reason.code).toBe('SPEECH_BUDGET_EXHAUSTED');
+    await reserveSpeechCost(2, 12); await expect(reserveSpeechCost(1, 12)).rejects.toMatchObject({ code: 'SPEECH_BUDGET_EXHAUSTED' });
+    expect((await mongoose.models.SpeechUsage.findById('sarvam-lifetime').lean()).reservedPaise).toBe(12);
+  });
+
+  it('synthesizes only current authorized persisted responses without changing financial records', async () => {
+    const d = await demo(), foreign = await demo(), s = await voice(d);
+    const original = { ...config }; const fetchMock = vi.fn(async () => new Response(JSON.stringify({ audios: [Buffer.from('ID3injected-not-physical').toString('base64')] }), { status: 200 }));
+    try {
+      Object.assign(config, { ttsProvider: 'sarvam', sarvamApiKey: 'test-only-injected', sarvamAllowedWorkspaces: [d.workspaceId, foreign.workspaceId], sarvamGlobalBudgetPaise: 100000 });
+      vi.stubGlobal('fetch', fetchMock);
+      const draft = await turn(s, 'पंचर 450'); const ref = { sessionId: s.id, requestId: draft.input.requestId, revision: draft.body.revision };
+      expect((await api(d.token, 'post', '/speech/synthesize', { ...ref, text: 'arbitrary' })).status).toBe(400);
+      expect((await api(foreign.token, 'post', '/speech/synthesize', ref)).status).toBe(404);
+      const audio = await api(d.token, 'post', '/speech/synthesize', ref); expect(audio.status).toBe(200); expect(audio.headers['content-type']).toContain('audio/mpeg');
+      expect(fetchMock).toHaveBeenCalledTimes(1); expect(JSON.parse(fetchMock.mock.calls[0][1].body).text).toContain('चार सौ पचास');
+      expect(await ExpenseBatch.countDocuments({ workspaceId: d.workspaceId })).toBe(0);
+      await turn(s, 'डीजल 3000'); expect((await api(d.token, 'post', '/speech/synthesize', ref)).status).toBe(409); expect(fetchMock).toHaveBeenCalledTimes(1);
+      const owner = await api(d.token, 'post', '/auth/demo', { role: 'owner' }); expect((await api(owner.body.token, 'post', '/speech/synthesize', ref)).status).toBe(403);
+    } finally { Object.assign(config, original); vi.unstubAllGlobals(); }
+  });
 
   it('has the required real workspace-scoped unique index before writes', async () => {
     expect((await ExpenseBatch.collection.indexes()).find(i => i.name === 'workspace_commit_unique').unique).toBe(true);

@@ -1,3 +1,86 @@
+# M5.3 — optional Sarvam speech and clarification recovery
+
+November30,2026 (IST). **Isolated experimental branch: feat/sarvam-speech-provider**, worktree `.verification/m53-worktree`, based on verified public release `a6176a106c9932976e7ec4ed7639caa5d99e6998`. Main and its pre-existing developer README edit were not modified. No merge, branch publication/push, deployment, dependency upgrade, data reset or hackathon submission. Keep the verified release unless the developer approves this branch after targeted physical acceptance. The developer reports the successful release video was recorded; it is not new M5.3 acceptance.
+
+## Audit, root cause and scope
+
+Read current project instructions/specifications, original release/testing history, supplied M5.3 request and current official Sarvam STT/TTS/model/voice/pricing documentation. Existing browserSpeechProvider/useSpeechRecognition/useSpeechSynthesis remain intact; no application rewrite/new service/dependency. The public release's215/64 and physical5/5 are historical evidence retained below, separate from this branch.
+
+The reported sequence was reproduced through the real old engine using synthetic450/400 alternatives (original alternatives/audio were not supplied). An amount-only conflicting answer created a second unresolved proposal with no category instead of retaining the established maintenance question. The clean400 resolved maintenance but left that phantom question. Now amount-only ambiguity preserves the active category and correction kind/target, deferred valid items and unrelated drafts; it never queues another proposal for the same question. A negative-word amount answer to a new incomplete expense also cannot turn into a phantom correction of a nonexistent saved/draft target. Safe आरएस/आर एस/Rs./INR/₹ currency normalization is tested without fuzzy numerical repair. Known correction IDs, genuine category conflicts, explicit new additions, malformed4.500/430सौ, integer paise and explicit confirmation remain protected.
+
+## Implemented optional providers
+
+- **STT:** explicit MediaRecorder/getUserMedia capture with supported native format negotiation; browser-local decode/resample to mono16kHz16-bit PCM WAV; short capture, exact backend duration/header/MIME/size validation; authenticated driver endpoint; Node fetch/FormData to saaras:v4 REST, configurable transcribe/codemix/verbatim. Original primary retained. Cloud results require review/Send before any conversation request; no silent interpretation/confirmation. Browser/typed fallback is explicit.
+- **TTS:** independently configured browser or Sarvam, same backend-only credential. REST bulbul:v4-flash MP3, official aayan_hi_conversational, pace0.95. Endpoint accepts only a current authorized persisted response reference; strict schema rejects arbitrary text. Deterministic Hindi words/number formatting uses server response values, with no model financial authority. Long responses use browser playback. Settings/static test text stays on the original browser adapter.
+- **Lifecycle:** permission/recording/decoding/transcribing/loading/speaking/error/review states; bounded waits, stop/cancel/replay, late-generation suppression, tracks released; TTS cancelled before capture and capture cancelled before playback; no automatic listening restart. One bounded in-memory response blob for60second replay eligibility; no persistent private audio. URLs/audio released; provider/token/context changes clear reuse. Auto-speak-off is silent unless replay is explicitly requested and disabling it stops pending speech. Provider failure falls back to browser; stale/foreign references require review instead.
+- **Paid-access controls:** browser defaults, optional workspace allowlist plus positive persistent deployment-wide lifetime budget,12 combined requests/workspace/minute,2 paid in-flight jobs/process, provider15s/client18s timeouts. Counter reservation is atomic in MongoDB and cannot reset through restarts/new identities. Default cap0 denies paid calls. No new financial executor/auth/schema/replay/commit operation; only the targeted conversation interpretation transition changes.
+- **Delivery:** existing stack, optional checked-in local overlay and placeholder-only .env.example; no default key injection. Nginx CSP now allows same-origin/blob media for MP3 playback; .dockerignore also excludes local verification directories. No key in frontend or images.
+
+Exact endpoint contracts and controls are appended to API_SPEC/ARCHITECTURE. [M53_SPEECH_EVALUATION.md](M53_SPEECH_EVALUATION.md) contains official sources, secure opt-in instructions, budgets, actual live observations, all four configuration distinctions and a26-command physical matrix.
+
+## Actual automated/local verification
+
+| Gate | Result |
+| --- | --- |
+| Backend full suite with dedicated real MongoDB | **247 passed,0 failed,0 skipped**,11 files;29 financial and11 actual Socket.IO cases.215 baseline retained,+29 provider/context tests,+3 actual MongoDB tests |
+| Frontend full suite | **84 passed,0 failed,0 skipped**,6 files;64 baseline retained,+20 simulated cloud/provider/audio cases, including four full simulated STT/TTS combinations and auto-speak-off |
+| Provider tests | Injected HTTP/audio fixtures clearly labeled; auth/owner/foreign/stale/text rejection, exact WAV validation, provider/body timeouts, missing key, failures/quota statuses, global budget, concurrency/rate limit, replay/cleanup/feedback guards covered |
+| Production build | PASS local and Docker;1644modules,JS437.96kB/gzip132.31kB,CSS60.02kB/gzip12.45kB. Final local51.64s,Docker4.92s samples; existing lockfiles/dependencies unchanged, valid cache layers reused |
+| Keyless Docker | PASS independent project chalaksaathi-m53-keyless, retained own volume, loopback3010; zero copied .env/node_modules/dist before image build; browser STT/TTS, no Sarvam/Gemini key present |
+| Both hero scenarios | Actual API/Nginx/Mongo:505000→475000,one batch/1025000balance; separate300000→345000→365000→375000,one batch/1125000balance. No write/event before explicit confirmation, owner match, replay unchanged |
+| New context regression | Actual authenticated API:450/400 conflict→आरएस400/450→clean400 yields one maintenance40000 item/no residual question; standalone cancellation does not write |
+| Restart | Actual isolated Mongo/backend restart; owner socket disconnect/reconnect, draft+clarification recovery, stable confirmation replay, cancellation; confirmed ledgers unchanged |
+| Sustained/query/isolation |20 sequential read-only queries plus owner reads,no unexpected429; actual WebSocket/polling through Nginx; foreign workspace receives0 notifications |
+| Live STT/acoustic comparison | **Not performed:** developer supplied no recordings; no measured best mode/acoustic superiority |
+| Physical microphone/playback/browser screenshots | **Not performed by agent**; prior browser access restriction respected; no fabricated media/acceptance |
+
+Commands (from this feature worktree unless noted):
+
+```powershell
+# Existing lockfiles; installation did not change them.
+# backend/ and frontend/, separately:
+npm ci
+# backend/: dedicated integration MongoDB on27018, UUID databases retained
+$env:M2_TEST_MONGODB_URI='mongodb://127.0.0.1:27018'
+npm test -- --maxWorkers=1 --minWorkers=1
+# frontend/
+npm test -- --maxWorkers=1 --minWorkers=1
+npm run build
+# Original workspace root; source snapshot excluded .env*,dependencies,dist,
+# coverage and verification dirs. Copied Compose changes only3000→loopback3010.
+docker-compose -p chalaksaathi-m53-keyless -f .verification/m53-keyless/docker-compose.yml up -d --build
+# Feature worktree: ignored verification client derived from release helper;
+# no application code changes to bypass its original3008 safety restriction.
+node backend/.verification/verify-m53-api.mjs prepare http://localhost:3010
+node backend/.verification/verify-m53-api.mjs restart-watch http://localhost:3010
+# Original workspace root, while watcher connected:
+docker-compose -p chalaksaathi-m53-keyless -f .verification/m53-keyless/docker-compose.yml restart mongo backend
+# Feature worktree:
+node backend/.verification/verify-m53-api.mjs resume http://localhost:3010
+git diff --check
+```
+
+All final successful suite/helper/build commands exited0. Some intermediate frontend runs reached the existing5second20-query-test deadline under host load; the unchanged assertions passed on the final one-worker run. No assertion was removed/weakened or test skipped; timings are not application performance claims. Existing dependency audit findings remain: backend production0,frontend production2 moderate,full development trees8 each (5moderate,1high,2critical) from prior release checks/npm-ci reports, not a clean dependency audit. No forced upgrade/re-audit claim. No lint script exists. Final review:134candidate files and two served JS/CSS assets had no supported secret-pattern or exact known-provider-key/token matches; no prohibited Git artifacts/.env, zero snapshot env files, runtime backend/frontend source hashes match, CSP blob media verified, git diff --check passed. Main remains a6176a1 with only the original developer README edit. Final local feature checkpoint contains28intended files; this is bounded verification, not a comprehensive penetration test.
+
+## Actual live Sarvam TTS — separate from mocks/physical tests
+
+The developer supplied a securely configured local env-file path, not a key in this turn. It was read/injected backend-only, never printed/copied into source/snapshot. One private synthetic workspace and300paise (₹3) reservation cap were temporarily enabled in the isolated backend; Gemini remained off. Two actual bulbul:v4-flash requests succeeded:
+
+| Server response | HTTP/audio | Characters | MP3 bytes | Observed HTTP request time |
+| --- | --- | --- | --- | --- |
+| Pending maintenance₹450 |200,audio/mpeg,valid signature,no-store |73 |82944 |2054ms |
+| Confirmed balance₹11250 |200,audio/mpeg,valid signature,no-store |50 |44928 |878ms |
+
+No audio was persisted or audibly assessed.123characters reserved123paise (₹1.23); published pay-as-you-go estimate₹0.246 before GST, not a verified vendor bill/credit balance. Two samples do not establish pronunciation, latency SLA or human microphone feedback behavior. Actual confirmed ledger stayed one375000 batch/1125000balance. Initial local test overlay had a malformed allowlist setting and was denied before any paid call; correcting only that fixture allowed the two calls. **Candidate runtime was restored to browser/browser with both keys absent**, budget counter retained, no further paid requests. See evaluation doc for official links and limitations. Live Sarvam STT availability/accuracy/modes and live Gemini remain unverified.
+
+## Changed files and remaining acceptance
+
+Root: .env.example, README.md, new docker-compose.sarvam.example.yml. Backend: .dockerignore, src/app.js,config/index.js, new routes/speech.js and services/sarvamSpeech.js, conversationEngine.js,parsers/transcriptNormalizer.js,new parsers/hindiSpeechText.js; tests/financial.integration.test.js,new speechProviders.test.js. Frontend: .dockerignore,nginx.conf,VoicePanel.jsx,useVoiceSession.js,productStrings.js; new hooks/useCloudRecognition.js,useAssistantSpeech.js,services/speechAudio.js,tests/enhancedSpeech.test.jsx. Docs: API_SPEC,ARCHITECTURE,IMPLEMENTATION_PLAN,TESTING,walkthrough and new M53_SPEECH_EVALUATION. Browser adapters, financial persistence/auth/replay modules, default Compose and dependency manifests/lockfiles remain unchanged.
+
+**Implementation/automated gates complete; experimental physical acceptance pending.** The26-command matrix, four physical configurations, STT modes, actual Hindi/Hinglish pronunciation/amounts, interruption/autoplay/network permissions and feedback prevention must be tested by the developer. No new browser automation or screenshots were used. This branch does not establish STT improvement over the verified release. Default remains browser; decline enhanced mode or keep the prior public release if time/reliability prevents acceptance. No merge/publication is authorized before developer approval. M3/M4/M5.2 historical approvals remain intact below.
+
+---
+
 # M6 follow-up — authorized public GitHub publication
 
 November29,2026 (IST). Developer reviewed/approved local M6 and explicitly authorized public **[Nimishkumar07/ChalakSaathi](https://github.com/Nimishkumar07/ChalakSaathi)** from release4b60f173f80def232894268dcc950287ac9aeaaf. Account, availability, clean main and final credential/artifact review passed (124 files/257 reachable history blobs; no supported matches). Exact reviewed source and nine reachable commits were published with description/topics. Unauthenticated API/web returned200 and credential-free public clone matched the release.

@@ -1,0 +1,17 @@
+# Optional LOCAL overlay only. Default docker-compose.yml remains keyless.
+# Load a separately ignored .env.sarvam.local with --env-file; never commit it.
+services:
+  backend:
+    environment:
+      STT_PROVIDER: ${STT_PROVIDER:-browser}
+      TTS_PROVIDER: ${TTS_PROVIDER:-browser}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-saaras:v4}
+      SARVAM_STT_LANGUAGE: ${SARVAM_STT_LANGUAGE:-hi-IN}
+      SARVAM_STT_MODE: ${SARVAM_STT_MODE:-transcribe}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v4-flash}
+      SARVAM_TTS_LANGUAGE: ${SARVAM_TTS_LANGUAGE:-hi-IN}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-aayan_hi_conversational}
+      SARVAM_TTS_PACE: ${SARVAM_TTS_PACE:-0.95}
+      SARVAM_ALLOWED_WORKSPACES: ${SARVAM_ALLOWED_WORKSPACES:-}
+      SARVAM_GLOBAL_BUDGET_PAISE: ${SARVAM_GLOBAL_BUDGET_PAISE:-0}

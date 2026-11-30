@@ -1,3 +1,5 @@
+> **Experimental M5.3 branch only — not merged/published.** Optional Sarvam STT/TTS and clarification-context recovery are being reviewed in `feat/sarvam-speech-provider`, based on public release `a6176a1`. Defaults remain keyless browser speech.247backend/84frontend automated passes and two actual TTS HTTP samples do not establish human STT improvement or new physical acceptance. See [secure setup, observations and26-command evaluation](docs/M53_SPEECH_EVALUATION.md). Keep the verified release until developer approval.
+
 # ChalakSaathi — हर सफ़र का साथी
 
 [Public GitHub repository](https://github.com/Nimishkumar07/ChalakSaathi) · Reviewed release `4b60f17` · Keyless Docker public-clone verification passed.

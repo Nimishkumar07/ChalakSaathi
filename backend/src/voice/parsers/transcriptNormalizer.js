@@ -44,6 +44,8 @@ export function normalizeIndianNumberCommas(text) {
  */
 export function normalizeCurrencySymbols(text) {
   return text
+    // Spoken Hindi currency prefix, bounded so ordinary words stay intact.
+    .replace(/(^|\s)आर\s*एस\.?(?=\s|\d)/g, '$1 ')
     // ₹4500 or ₹ 4500 -> " 4500 "
     .replace(/₹\s*/g, ' ')
     // Rs. 4500 / Rs 4500 / INR 4500 -> " 4500 "

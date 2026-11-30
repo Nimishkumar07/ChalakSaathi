@@ -452,3 +452,22 @@ No compatible/forced upgrades were attempted in M6. Previously assessed React Ro
 M6 files: README.md; docs/TESTING.md,walkthrough.md,IMPLEMENTATION_PLAN.md; new docs/SUBMISSION.md,DEMO_SCRIPT.md,PITCH_CONTENT.md and backend/scripts/verify-m6.mjs. No voice/financial/application modules, environment defaults, dependencies/lockfiles or default Compose configuration changed. The checkpoint was explicitly requested; no push/publication/deployment/submission occurred.
 
 **No confirmed release-blocking local functional defect was found within these checks.** Mandatory submission gates still outstanding: developer review/risk acceptance; choose GitHub owner and authorize publication; verify unauthenticated public repo and public-clone startup; record/upload actual <=180s public/unlisted video; render/review searchable PDF<=30pages/10MB (confirm dashboard requirements); replace/verify links and manually submit before supplied deadline November30,2026,11:59PM IST. Video and finished PDF are not produced by Markdown content alone. Optional hosting target/domain/budget must be approved before provisioning; live URL unavailable. Browser screenshot matrix/noise/cross-device accuracy/live Gemini remain explicit non-passed evidence gaps. No Round3 development. Final developer review is required.
+
+## M5.3 experimental branch — November30,2026 (IST)
+
+Feature worktree .verification/m53-worktree, branch feat/sarvam-speech-provider, base a6176a1. Main/public release and developer README edit preserved; no merge/push. Final full checks: **247 backend /84 frontend passed,zero failures/skips**,11/6files; preserved215/64 and added29 focused backend provider/context +3 real financial integration +20 simulated frontend audio/configuration cases. Real MongoDB/Socket.IO remain mandatory. Source details, commands/results, isolated keyless3010/restart/both hero checks and final build evidence are at the current top of walkthrough. Existing5second20-query test timed out in intermediate host-load runs; final one-worker run passed without changing assertions. No lint configured/dependency upgrades.
+
+```powershell
+# backend/
+$env:M2_TEST_MONGODB_URI='mongodb://127.0.0.1:27018'
+npm test -- --maxWorkers=1 --minWorkers=1
+# frontend/
+npm test -- --maxWorkers=1 --minWorkers=1
+npm run build
+```
+
+All four STT/TTS configurations passed **simulated** capture/review/response/playback and auto-speak-off tests. No live human recordings supplied. Separate actual TTS: two successful bulbul:v4-flash MP3 HTTP calls from authorized synthetic server responses,450/11250,73/50characters,82944/44928bytes,2054/878ms. Valid MP3/no-store, no persisted/audio-listened claim; ledger unchanged.123paise reservation under300cap; published-price estimate₹0.246 excludingGST, actual bill unverified. No live Sarvam STT/mode comparison or new physical capture/voice acceptance. After testing, runtime key removed/browser defaults restored. Browser restriction respected.
+
+Use [M53_SPEECH_EVALUATION.md](M53_SPEECH_EVALUATION.md) for official sources, secure private-workspace setup,26commands, full observation fields and the targeted acceptance checklist. Actual providerHTTP success is not pronunciation/accuracy/noise/cross-device/SLA proof. Backend budget counters/UUID integration databases/volumes retained. New feature remains pending developer approval; prior M3/M4/M5.2 acceptance remains historical, not new M5.3 passes.
+
+M5.3 final evidence: backend247/247 (44.86s),frontend84/84 (43.98s),zero skipped/failed. Final build1644modules,JS437.96kB/gzip132.31kB,CSS60.02kB/gzip12.45kB;local51.64s/Docker4.92s samples. Final keyless API prepare/restart-watch/resume passed after the negative-amount-context fix; source matches snapshot.134candidate/two served assets had no supported credential-pattern/exact known-key/token matches; no prohibited Git artifacts,git diff --check passed. Only a local feature-branch checkpoint; main/public release unchanged.

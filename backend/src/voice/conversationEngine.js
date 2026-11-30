@@ -188,12 +188,17 @@ async function applyIntentTransition(session, intentData, { actionExecutor, prov
       const categories = recognitionConflict.conflict ? recognitionConflict.categories : transcriptCategories(normalizeTranscript(ambiguity.fragment || transcript));
       const field = recognitionConflict.field === 'category' || ambiguity.type === 'AMBIGUOUS_CATEGORY' ? 'category' : 'amount';
       const evidence = moneyEvidence(transcript);
-      const category = recognitionConflict.category || (categories.length === 1 ? categories[0] : undefined);
+      const active = session.clarificationContext;
+      const newAddition = /^(?:और|aur|and|फिर|also)\s+/i.test(normalizeTranscript(transcript));
+      // An amount-only conflicting answer is still an answer to the active
+      // question, not another incomplete expense. Retain its category/target.
+      const answeringActive = active?.field === field && !newAddition && categories.length === 0;
+      const category = recognitionConflict.category || (categories.length === 1 ? categories[0] : answeringActive ? active.category : undefined);
       const candidates = recognitionConflict.candidates || [];
-      const correction = intent === 'CORRECT_EXPENSE' || /(?:^|\s)(?:नहीं|nahi|था|थी|tha|कर दो|kar do)(?=\s|$|,)/i.test(normalizeTranscript(transcript));
+      const correction = answeringActive ? active.operation === 'correction' : intent === 'CORRECT_EXPENSE' || /(?:^|\s)(?:नहीं|nahi|था|थी|tha|कर दो|kar do)(?=\s|$|,)/i.test(normalizeTranscript(transcript));
       const matches = category ? (session.pendingAction?.expenses || []).filter(i => i.category === category) : [];
       const ctx = { field, ...(field === 'amount' && category ? { category } : {}),
-        ...(field === 'category' && !evidence.invalid && evidence.amounts.length === 1 ? { amountPaise: evidence.amounts[0] } : {}),
+        ...(field === 'category' && !evidence.invalid && evidence.amounts.length === 1 ? { amountPaise: evidence.amounts[0] } : answeringActive && active.amountPaise ? { amountPaise: active.amountPaise } : {}),
         ...(recognitionConflict.conflict ? { candidates, candidateCategories: categories } : {}),
         ...(correction && category ? { operation: 'correction', targetCategory: category, ...(matches.length === 1 ? { targetItemId: matches[0].id } : {}) } : {}),
         deferredItems: recognitionConflict.conflict ? recognitionConflict.deferredItems || [] : expenses || [] };
